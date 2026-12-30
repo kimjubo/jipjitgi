@@ -1,0 +1,30 @@
+// node test/cost.mjs — 예산 엔진 점검
+import assert from 'assert'; import { defaultProject, derive } from '../js/core/model.js'; import { computeBOQ } from '../js/engine/boq.js'; import { computeCost, compareModes } from '../js/engine/cost.js'; import { computeSchedule, orderPlan } from '../js/engine/schedule.js'; import { cashFlow, loanPlan, loanLimit } from '../js/budget/cash.js'; import { TEMPLATES } from '../js/data/templates.js'; import { members } from '../js/engine/structure.js'; import { measure } from '../js/engine/boq.js'; import { foundationGeom } from '../js/engine/boq/shell.js'; import { layers } from '../js/drawings/details/common.js'; import { summarize } from '../js/engine/schedule.js'; import { runOptions, keepRows, laterItems } from '../js/budget/options.js';
+const near = (a, b, e = 5) => assert(Math.abs(a - b) <= e, `${a} != ${b}`), man = n => Math.round(n / 1e4);
+const L = p => p.house.floors[0].rooms.pop(), two = p => { const f = JSON.parse(JSON.stringify(p.house.floors[0])); f.id = 'f2'; f.name = '2층'; p.house.floors.push(f); }, farm = p => { p.site.landCategory = '전'; p.site.publicPrice = 100000; }, hill = p => { p.site.landCategory = '임야'; p.site.publicPrice = 20000; };
+for (const [name, ch] of [['기본', () => {}], ['L자', L], ['2층', two], ['밭', farm], ['임야', hill], ['도급', p => { p.ext.budget = { mode: '도급' }; }], ['지방 읍면', p => { p.meta.address = '강원도 평창군'; }], ['농촌 감면', p => { p.ext.budget = { rural: true }; }], ['콘크리트', p => { p.house.system = '철근콘크리트'; }]]) {
+  const p = defaultProject(); ch(p); const d = derive(p), b = computeBOQ(p, d), c = computeCost(p, d, b), g = c.groups;
+  near(g.reduce((s, x) => s + x.amount, 0), c.total); near(g.reduce((s, x) => s + x.withVat, 0), c.total); near(c.direct + c.indirect + c.taxes + c.contingency, c.total);
+  near(c.direct, b.reduce((s, i) => s + i.amount + i.laborAmount, 0)); const t = computeSchedule(p, d, { startDate: '2027-01-04' }), f = cashFlow(c, b, t, orderPlan); near(f.reduce((s, m) => s + m.amount, 0), c.total - c.contingency, 50);
+  console.log(name, d.areas.gross.toFixed(1), c.options.mode, '직접', man(c.direct), '간접', man(c.indirect), '세금', man(c.taxes), '합', man(c.total), '평당', man(c.perPyeong), f.map(m => man(m.amount)).join('/'));
+  const at = i => g.flatMap(x => x.items).find(x => x.id === i)?.amount; if (name === '밭') near(at('farm'), 20000 * 440); if (name === '임야') near(at('forest'), 8360 * 440); if (name === '지방 읍면') assert.equal(at('rural'), 0); if (name === '기본') near(at('acq'), (c.direct + c.indirect) * .028);
+}
+const p = defaultProject(), d = derive(p), b = computeBOQ(p, d), m = compareModes(p, d, b); console.log('도급', man(m.contract.total), '직영', man(m.self.total));
+runOptions(p).forEach(o => console.log(o.name, man(o.diff))); console.log(keepRows(computeCost(p, d, b), b).map(r => r.name + man(r.amount)).join(', '), laterItems(b).length);
+const l = loanPlan({ amount: 1e8, rate: 5, months: 240 }); near(l.first, 659956, 2); near(l.rows.at(-1).left, 0, 1); console.log(man(l.interest), loanLimit({ value: 4e8, ltv: 70, income: 6e7, rate: 5, stress: 1.5, months: 360 }));
+// 구조·도면·공정과 같은 값을 쓰는가
+{ const mk = (id, sys, f) => { const t = TEMPLATES.find(x => x.id === id), q = { ...defaultProject(), house: JSON.parse(JSON.stringify(t.house)) }; if (sys) q.house.system = sys; f?.(q); const dd = derive(q), bb = computeBOQ(q, dd); return { q, dd, bb, M: members(q, dd), c: computeCost(q, dd, bb), it: i => bb.find(x => x.id === i), g: foundationGeom(measure(q, dd)) }; };
+  const S = ['2x6', '2x8', '2x10', '2x12'], big = (M, k) => M.spans.filter(s => s.kind === k).map(s => s.size).sort((a, b) => S.indexOf(b) - S.indexOf(a))[0], flat = q => { q.house.roof.type = '평지붕'; }, item = (c, i) => c.groups.flatMap(x => x.items).find(x => x.id === i);
+  for (const [id, f] of [['two34'], ['two45'], ['court32'], ['family25', flat], ['south30', flat]]) { const r = mk(id, null, f);
+    for (const [k, i] of [['floor', 'w-joist'], ['flat', 'rf-joist']]) if (big(r.M, k)) assert(r.it(i).spec.includes(big(r.M, k)), id + i + r.it(i).spec);
+    for (const h of r.M.header.filter(h => h.w > 0)) { const x = r.it('w-header-' + (h.lvl ? 'lvl-' + h.d : h.size.split(' ')[0])); assert(x && x.spec.includes(h.size.match(/(\d)겹/)[1]), id + h.size); }
+    assert(/M12×300/.test(r.it('w-anchor').spec)); near(r.it('w-plate-ext').qty, r.dd.floors.flatMap(x => x.walls).filter(w => w.ext).reduce((s, w) => s + w.len, 0) * 3 / 1000, .02); }
+  for (const sys of ['목구조', '경량철골', '철근콘크리트', '조적']) for (const cl of ['중부1', '중부2', '남부']) { const r = mk('family25', sys, q => { q.site.climate = cl; }), t = Math.min(sys === '조적' ? 100 : 200, layers(sys, true, cl).find(l => /외단열|단열재/.test(l.name)).t); assert(r.it('fnd-xps-side').spec.includes(` ${t}T`), sys + cl); }
+  const strip = q => { q.house.foundation.type = '줄기초'; }; let r = mk('family25', '조적', strip); assert.deepEqual([r.g.ribW, r.g.footW], [.43, .73]); r = mk('family25', '철근콘크리트', strip); assert.deepEqual([r.g.ribW, r.g.footW], [.2, .6]);
+  // 공사 기간: 예산은 공정표 그대로, 임대 개월은 그보다 1개월 넘게 어긋나지 않는다
+  for (const t of TEMPLATES) for (const sys of ['목구조', '철근콘크리트', '조적']) { const x = mk(t.id, sys), mo = summarize(computeSchedule(x.q, x.dd)).buildDays / 30.4; near(x.c.months, mo, .051); near(x.it('tmp-toilet').qty - .5, mo, 1.3); }
+  // 고용보험: 100㎡ 이하 직영만 0원
+  const G = (id, mode) => { const x = mk(id, null, q => { q.ext.budget = { mode }; }); return item(x.c, 'goyong').amount; }; assert.equal(G('family25', '직영'), 0); assert(G('family25', '도급') > 0); assert(G('two34', '직영') > 0); assert(item(mk('family25').c, 'sanjae').amount > 0);
+  // 33㎡ 이하: 담장 등은 켜야 들어간다
+  const Y = ['cv-fence', 'cv-gate', 'cv-lawn', 'cv-block', 'cv-light'], small = mk('shelter10'), on = mk('shelter10', null, q => { q.ext.budget = { yard: true }; }); assert(Y.every(i => !small.it(i) && on.it(i))); assert(Y.every(i => mk('one12').it(i))); console.log('쉼터 직접공사비', man(small.c.direct), '담장 등 켜면', man(on.c.direct)); }
+p.house.floors[0].rooms = []; const e = computeCost(p, derive(p)); assert.equal(e.total, 0);

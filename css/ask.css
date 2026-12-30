@@ -1,0 +1,36 @@
+.v-ask [hidden]{display:none!important}
+.v-ask .pagehead{margin-bottom:16px}.v-ask .pagehead h1{font-size:28px}
+.v-ask .tabs{margin-bottom:16px}.v-ask .tabs .seg button{min-height:44px}
+.v-ask .tools{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}.v-ask .find{flex:1 1 280px;max-width:520px}.v-ask .cat{flex:0 1 200px}
+.v-ask section{margin-bottom:28px}.v-ask section h2{font-size:18px;margin-bottom:4px;scroll-margin-top:136px}.v-ask section h2:focus{outline:none}
+/* 접었다 펴는 줄: 질문과 용어 공용 */
+.v-ask .qa,.v-ask .term{border-bottom:1px solid var(--line)}
+.v-ask .qa>summary,.v-ask .term>summary{cursor:pointer;min-height:48px;padding:11px 4px;list-style:none}
+.v-ask summary::-webkit-details-marker{display:none}
+.v-ask .qa>summary{font-weight:600;display:flex;justify-content:space-between;gap:12px}
+.v-ask .qa>summary::after{content:"";flex:none;width:9px;height:9px;margin:6px 4px 0;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}.v-ask .qa[open]>summary::after{transform:rotate(225deg);margin-top:10px}
+.v-ask .term>summary{display:grid;grid-template-columns:220px 1fr;gap:4px 16px}.v-ask .term .name{font-weight:600}.v-ask .name small{display:block;font-size:13px;font-weight:400;color:var(--mute)}.v-ask .easy{color:var(--mute)}.v-ask .term[open] .easy{color:var(--ink)}
+@media(hover:hover){.v-ask .qa>summary:hover,.v-ask .term>summary:hover{background:var(--panel)}}
+.v-ask .body{display:grid;gap:10px;padding:2px 4px 18px;max-width:72ch}.v-ask .term .body{margin-left:236px}
+.v-ask .concl{font-weight:600}.v-ask .base,.v-ask .foot,.v-ask .slang{font-size:15px;color:var(--mute)}.v-ask .slang b{font-weight:600;color:var(--ink)}
+.v-ask .basis,.v-ask .words{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:15px}.v-ask .basis>span,.v-ask .words>span{color:var(--mute);margin-right:4px}.v-ask .basis a{padding:10px 0}
+.v-ask .word{min-height:44px;padding:0 6px;border:0;background:none;color:var(--blue);font:inherit;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.v-ask .idx{position:sticky;top:var(--top);z-index:5;display:flex;overflow-x:auto;margin-bottom:16px;padding:4px 0;background:var(--bg);border-bottom:1px solid var(--line)}.v-ask .idx button{flex:none;min-width:44px;min-height:44px;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;cursor:pointer}.v-ask .idx button:hover{background:var(--panel2)}
+.v-ask .empty,.v-ask .waiting{display:grid;gap:12px;padding:32px 0;max-width:60ch}.v-ask .waiting p+p{color:var(--mute)}
+/* 대화 */
+.v-ask .chat{max-width:860px}.v-ask .caution{font-size:15px;color:var(--mute);margin-bottom:16px}
+.v-ask .hello{padding:28px 0 20px}.v-ask .hello p{color:var(--mute);margin-top:4px}
+.v-ask .feed{display:grid;gap:20px;padding-bottom:24px}.v-ask .me{justify-self:end;max-width:85%;padding:10px 14px;border-radius:12px 12px 2px 12px;background:var(--pinkbg);scroll-margin-top:72px}.v-ask .me p{white-space:pre-wrap}
+.v-ask .ai{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}.v-ask .ai:last-child{border:0}
+.v-ask .md{display:grid;gap:10px;line-height:1.65}.v-ask .md ul,.v-ask .md ol{margin:0;padding-left:24px}.v-ask .md li{margin:4px 0}.v-ask .md h3{margin-top:8px}.v-ask .md blockquote{margin:0;padding:10px 14px;border-radius:var(--r);background:var(--panel);display:grid;gap:8px}.v-ask .md pre{margin:0;padding:12px;background:var(--panel);border-radius:var(--r);font-size:14px}.v-ask .md code{font-size:.93em;background:var(--panel);padding:1px 4px;border-radius:3px}.v-ask .md hr{width:100%;border:0;border-top:1px solid var(--line)}
+.v-ask .think{color:var(--mute)}.v-ask .cut{display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--mute)}
+.v-ask .src summary{cursor:pointer;min-height:44px;padding-top:10px;color:var(--blue);list-style:none;text-decoration:underline;text-underline-offset:3px}.v-ask .src ul{margin:0;padding-left:22px}.v-ask .src li{padding:6px 0;font-size:15px}
+.v-ask .sub{gap:0 4px}.v-ask .sub .btn{font-size:15px;padding:0 8px;color:var(--mute)}
+.v-ask .retry{display:grid;gap:10px;justify-items:start}
+.v-ask .composer{position:sticky;bottom:0;z-index:4;padding:8px 0 4px;background:var(--bg)}.v-ask .composer label{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
+.v-ask .box{display:flex;gap:8px;align-items:flex-end}.v-ask .box textarea{flex:1;min-height:52px;max-height:200px;resize:none}
+.v-ask .live:empty{display:none}.v-ask .live{font-size:14px;color:var(--mute);margin-top:4px}
+.v-ask .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.v-ask .chips:empty{display:none}.v-ask .chip{display:inline-flex;gap:6px;align-items:center;min-height:44px;padding:6px 14px;border:0;border-radius:22px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}.v-ask .chip:hover{background:var(--panel2)}.v-ask .chip.warn{background:var(--warnbg)}.v-ask .chip.fail{background:var(--badbg)}
+.v-ask .brief{white-space:pre-wrap;font:15px/1.6 inherit;font-family:inherit;margin:12px 0 0}
+@media(max-width:700px){.v-ask .term>summary{grid-template-columns:1fr;gap:0}.v-ask .term .body{margin-left:0}.v-ask .tabs .seg{display:flex}.v-ask .tabs .seg button{flex:1 0 auto;padding:0 9px;font-size:14px}.v-ask .find{flex-basis:100%}.v-ask .cat{flex-basis:100%}
+.v-ask .chips{align-items:flex-start;flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px}.v-ask .chip{flex:none;max-width:80vw}.v-ask .me{max-width:92%}}

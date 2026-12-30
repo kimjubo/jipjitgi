@@ -1,0 +1,35 @@
+.v-model{max-width:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr) auto;height:calc(100vh - var(--top));height:calc(100dvh - var(--top))}
+.v-model .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.v-model .scene{position:relative;overflow:hidden;background:var(--panel2);grid-area:1/1}
+.v-model .stagebox{position:absolute;inset:0}.v-model .stagebox canvas{display:block;width:100%;height:100%;touch-action:none}.v-model .stagebox canvas:focus-visible{outline-offset:-4px}
+.v-model .cams{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;pointer-events:none}.v-model .cams>*{pointer-events:auto}
+.v-model .cams .btn:not(.primary),.v-model .cams select{background:var(--bg)}.v-model .cams select{width:auto;max-width:190px}
+.v-model .camset{display:flex;border-radius:var(--r);overflow:hidden;background:var(--bg)}.v-model .camset .btn{border:0;border-radius:0;padding:0 13px}.v-model .camset .btn:hover{background:var(--panel2)}
+.v-model .needle{margin-left:auto;width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:13px;font-weight:600;position:relative;transform:rotate(var(--a,0deg));align-content:end;padding-bottom:7px;line-height:1}
+.v-model .needle b{font-weight:600;transform:rotate(calc(var(--a,0deg) * -1))}
+.v-model .needle i{position:absolute;left:50%;top:5px;margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom:14px solid var(--pink)}
+.v-model .hud{position:absolute;inset:auto 12px 12px;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:10px}
+.v-model .hint{background:var(--bg);padding:8px 14px;border-radius:var(--r);font-size:14px;max-width:100%}
+.v-model .legend{list-style:none;margin:0;padding:8px 14px;display:flex;flex-wrap:wrap;gap:4px 14px;background:var(--bg);border-radius:var(--r);font-size:13px}.v-model .legend li{display:flex;align-items:center;gap:6px}.v-model .legend i{width:14px;height:14px;border-radius:3px;border:1px solid var(--line)}
+.v-model .stick{align-self:flex-start;order:-1;width:116px;height:116px;border-radius:50%;background:color-mix(in srgb,var(--bg) 55%,transparent);border:2px solid var(--bg);display:grid;place-items:center;pointer-events:auto;touch-action:none}.v-model .stick i{width:46px;height:46px;border-radius:50%;background:var(--blue)}
+.v-model .dock{grid-area:2/1;padding:12px 20px 14px;background:var(--bg);display:grid;gap:6px}.v-model .docktop{display:flex;gap:14px;align-items:center}.v-model .docktext p:first-child{display:flex;gap:10px;align-items:baseline;font-size:18px}.v-model .docktext small{color:var(--mute);font-size:13px}.v-model .desc{color:var(--mute);font-size:14px;line-height:1.45;min-height:2.9em;display:flex;align-items:flex-start}.v-model .dock input{height:28px;margin:0}
+.v-model .pause{width:12px;height:14px;border:solid currentColor;border-width:0 4px}
+.v-model .side{grid-area:1/2/3/3;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--line);min-height:0}
+.v-model .tabs{display:flex;border-bottom:1px solid var(--line);flex:none}.v-model .tabs button{flex:1;min-height:48px;padding:0 4px;border:0;background:none;color:var(--mute);font:inherit;font-size:15px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}.v-model .tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--pink)}
+.v-model .panelbody{padding:18px 18px 32px;overflow-y:auto;display:grid;gap:14px;align-content:start}.v-model .panelbody h2{font-size:17px}.v-model .panelbody h2:not(:first-child){margin-top:12px}.v-model .panelbody>.btn{justify-self:start}
+.v-model .panelbody .seg{justify-self:start}.v-model .seg button{min-height:44px}.v-model .seg .tight{padding:0 12px}.v-model .lb{font-size:14px;font-weight:500;margin-bottom:6px}.v-model .mute{color:var(--mute);font-size:14px}
+.v-model .field.check{flex-wrap:wrap;gap:0 10px;flex-direction:row;justify-content:flex-start}.v-model .field.check .ctl{order:-1}.v-model .field.check small{flex-basis:100%;padding-left:30px;margin-top:-8px}.v-model .field.check label{font-size:16px;font-weight:400;padding:10px 0}
+.v-model .rng label{display:flex;justify-content:space-between;font-size:14px;font-weight:500}.v-model .rng output{font-variant-numeric:tabular-nums}.v-model .rng input{height:36px}
+.v-model .sunout p:first-child{display:grid}.v-model .sunout b{font-size:18px}
+.v-model .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.v-model .chips button{min-height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}.v-model .chips [aria-pressed=true],.v-model .swatches [aria-pressed=true]{border-color:var(--blue);background:var(--bluebg);font-weight:600}
+.v-model .swatches{display:grid;grid-template-columns:1fr 1fr;gap:6px}.v-model .swatches button{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer;line-height:1.25}.v-model .swatches i{flex:none;width:26px;height:26px;border-radius:4px;border:1px solid var(--line)}
+.v-model .colorrow{display:flex;align-items:center;gap:10px;font-size:14px}.v-model .colorrow label{font-weight:500;flex:1}.v-model .colorrow input{width:64px;height:44px;padding:3px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);cursor:pointer}
+.v-model.nogl{display:block;padding:24px;height:auto}.v-model.nogl .stagebox{position:static;display:grid;gap:14px;justify-items:start}.v-model.nogl .scene{background:none}.v-model.nogl .side{display:none}
+@media(max-width:900px){.v-model{display:block;height:auto}.v-model .scene{height:56vh;height:56dvh;min-height:300px;position:sticky;top:var(--top);z-index:3}.v-model .side{border-left:0}.v-model .panelbody{overflow:visible;padding-bottom:64px}.v-model .dock{padding:10px 16px}.v-model .desc{min-height:4.35em}
+.v-model .cams{top:8px;left:8px;right:8px;gap:6px}.v-model .camset .btn{padding:0 10px;font-size:15px}.v-model .cams>.btn{padding:0 10px;font-size:15px}.v-model .hud{inset:auto 8px 8px}.v-model .legend{padding:6px 10px;gap:2px 10px}}
+@media(max-width:430px){.v-model .cams .needle{position:absolute;right:0;top:52px}}
+.v-model .camset .btn:focus-visible,.v-model .cams>.btn:focus-visible{outline-offset:-4px}
+/* 붙박이 3D 화면 밑으로 초점이 숨지 않게 */
+@media(max-width:900px){.v-model .dock :is(button,input,select),.v-model .side :is(button,input,select){scroll-margin:calc(var(--top) + max(56dvh,300px) + 12px) 0 24px}}
+/* 눕힌 휴대폰은 조작칸이 안 보이니 붙박이를 푼다 */
+@media(max-width:900px) and (max-height:560px){.v-model .scene{position:relative;top:0;height:calc(100dvh - var(--top) - 48px);min-height:220px}.v-model .dock :is(button,input,select),.v-model .side :is(button,input,select){scroll-margin-top:calc(var(--top) + 12px)}}

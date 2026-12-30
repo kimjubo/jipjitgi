@@ -1,0 +1,68 @@
+.v-drawings.view{max-width:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;height:calc(100dvh - var(--top));min-height:560px}
+.v-drawings .dhead{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.v-drawings .dhead h1{font-size:22px}
+.v-drawings .dhead p{flex:1 1 320px;font-size:14px;color:var(--mute)}
+.v-drawings .link{border:0;background:none;padding:0 4px;color:var(--blue);font:inherit;text-decoration:underline;cursor:pointer}
+.v-drawings .msgs{display:grid;gap:8px}.v-drawings .msgs:empty{display:none}
+.v-drawings .work{flex:1;min-height:0;display:grid;grid-template-columns:212px minmax(0,1fr);gap:12px}
+.v-drawings .list{position:relative;overflow-y:auto;padding-right:4px}
+.v-drawings .list h2{font-size:14px;font-weight:600;color:var(--mute);padding:10px 8px 4px}
+.v-drawings .list>div:first-child h2{padding-top:0}
+.v-drawings .list button{display:flex;gap:8px;align-items:baseline;width:100%;min-height:44px;padding:9px 8px;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.v-drawings .list button b{flex:none;width:52px;font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
+.v-drawings .list button span{flex:1}
+.v-drawings .list button:hover{background:var(--panel)}
+.v-drawings .list button[aria-current]{background:var(--pinkbg);font-weight:600}.v-drawings .list button[aria-current] b{color:var(--ink)}
+.v-drawings .list em{font-style:normal;font-size:13px;font-weight:600;min-width:22px;padding:0 6px;border-radius:11px;text-align:center;background:var(--blue);color:var(--onblue)}
+.v-drawings .desk{display:flex;flex-direction:column;gap:10px;min-height:0}
+.v-drawings .tbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.v-drawings .nav{display:flex;align-items:center;gap:8px;flex:1 1 240px}
+.v-drawings .ttl{display:flex;flex-direction:column;line-height:1.3}.v-drawings .ttl b{font-weight:600}.v-drawings .ttl span{font-size:13px;color:var(--mute)}
+.v-drawings .pick{display:none}
+.v-drawings .tools,.v-drawings .zooms{display:flex;gap:6px;flex-wrap:wrap}.v-drawings .zooms{gap:0;flex-wrap:nowrap}
+.v-drawings .zooms .btn{border-radius:0;margin-left:-1px}.v-drawings .zooms .btn:first-child{border-radius:var(--r) 0 0 var(--r)}.v-drawings .zooms .btn:last-child{border-radius:0 var(--r) var(--r) 0}
+.v-drawings .zoom{min-width:68px;font-variant-numeric:tabular-nums}.v-drawings .minus{font-size:20px;line-height:1}
+.v-drawings .tools .btn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.v-drawings .stage{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:var(--r);background:var(--panel2);cursor:grab;touch-action:pan-y}
+.v-drawings .stage[hidden]{display:none}
+.v-drawings .stage.zoomed,.v-drawings .stage[data-mode=measure],.v-drawings .stage[data-mode=pin]{touch-action:none}
+.v-drawings .stage.drag{cursor:grabbing}.v-drawings .stage[data-mode=measure],.v-drawings .stage[data-mode=pin]{cursor:crosshair}
+.v-drawings .stage:focus-visible{outline-offset:-3px}
+.v-drawings .paper{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 1px 6px #0003}
+.v-drawings .ink,.v-drawings .over,.v-drawings .pins{position:absolute;inset:0;width:100%;height:100%}
+.v-drawings .over,.v-drawings .pins{pointer-events:none}
+.v-drawings .over *{fill:none;stroke:#0d7355;stroke-width:2;vector-effect:non-scaling-stroke}
+.v-drawings .pin{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;padding:0;border:2px solid #fff;border-radius:50%;background:#0d7355;color:#fff;font:600 14px/1 inherit;font-family:inherit;box-shadow:0 1px 4px #0006;pointer-events:auto;cursor:pointer}
+.v-drawings .pin::after{content:"";position:absolute;inset:-10px}
+.v-drawings .pin.done{background:#6b6f74}
+.v-drawings .sbar{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:8px;padding:4px 10px;border-radius:4px;background:var(--bg);font-size:13px;pointer-events:none}
+.v-drawings .sbar[hidden],.v-drawings .tip[hidden]{display:none}
+.v-drawings .sbar i{display:block;height:7px;border:solid currentColor;border-width:0 2px 2px}
+.v-drawings .tip{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;width:max-content;max-width:calc(100% - 24px);padding:6px 14px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-size:15px;cursor:default}
+.v-drawings .tip b{font-size:18px;font-variant-numeric:tabular-nums}.v-drawings .tip select{width:auto}
+@media(max-width:900px){
+.v-drawings.view{height:auto;min-height:0;padding-bottom:64px}
+.v-drawings .work{display:block}.v-drawings .list,.v-drawings .ttl{display:none}.v-drawings .pick{display:block;flex:1}
+.v-drawings .nav{flex-basis:100%}.v-drawings .stage{flex:none;height:62dvh;min-height:320px}
+.v-drawings .dhead p{flex-basis:100%;order:3}.v-drawings .dhead h1{flex:1}}
+@media(max-width:900px) and (orientation:portrait){.v-drawings .stage{height:min(62dvh,calc((100vw - 32px)*.707 + 150px))}}
+
+/* 대화상자는 body에 붙어 .v-drawings 밖이라 고유 이름으로 */
+dialog .legend,dialog .export{display:grid;gap:28px}
+dialog .legend p,dialog .export p{color:var(--mute);margin-top:4px}
+dialog .legend .syms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px 24px;margin-top:10px}
+dialog .symrow{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:center;font-size:15px}
+dialog .sym{background:#fff;border-radius:4px;aspect-ratio:1}dialog .sym svg{display:block;width:100%;height:100%}
+dialog .nos{display:grid;grid-template-columns:32px 1fr;margin:8px 0 0}dialog .nos dt{font-weight:600}dialog .nos dd{margin:0}
+dialog .legend .src,dialog .export .src,dialog .body .src{font-size:13px;color:var(--mute);margin-top:10px}
+dialog .export .opts{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+dialog .export .chk{display:flex;align-items:center;gap:8px;min-height:44px}
+dialog .export .prog:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}dialog .export .prog span{flex:1 1 200px;font-size:15px}
+dialog .export progress{flex:1 1 100%;height:10px;accent-color:var(--blue)}
+dialog .export .dx{display:grid;gap:12px;margin-top:12px;justify-items:start}
+dialog .dxgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;width:100%}
+dialog .mini{background:#fff;border-radius:4px;align-self:start;overflow:hidden}
+dialog .checks{list-style:none;margin:6px 0 0;padding:0;font-size:15px}dialog .checks li{display:flex;gap:8px;padding:4px 0}dialog .checks .ic{margin-top:4px;color:var(--ok)}dialog .checks .bad .ic{color:var(--bad)}dialog .checks small{display:block;font-size:13px;color:var(--mute)}
+.memo{display:grid;grid-template-columns:86px 1fr auto;gap:10px;width:100%;min-height:44px;padding:10px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}.memo small{color:var(--mute);font-size:13px}.memo.done span{color:var(--mute)}
+@media(max-width:600px){dialog .dxgrid{grid-template-columns:1fr}.memo{grid-template-columns:78px 1fr}.memo small{grid-column:2}}
+.v-drawings .dhead .link{padding:12px 8px;margin:-12px -8px}.v-drawings .list button:focus-visible{outline-offset:-3px}
