@@ -27,3 +27,7 @@
 
 - [three.js](https://threejs.org) (MIT, `vendor/three.LICENSE.txt`)
 - [jsPDF](https://github.com/parallax/jsPDF) (MIT, `vendor/jspdf.LICENSE.txt`)
+
+## 라이선스
+
+MIT. 자세한 내용은 [LICENSE](LICENSE)에 있다.
