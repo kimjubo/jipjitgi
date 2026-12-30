@@ -7,6 +7,7 @@ import { makeSky, light, sunAt, azToPlan } from './sky.js';
 import { Section } from './section.js';
 import { Walker } from './walk.js';
 import { Shade } from './ao.js';
+import { sideOf } from './cut.js';
 import { ROOM_TYPES } from '../core/model.js';
 const MOBILE = () => matchMedia('(pointer:coarse)').matches || innerWidth < 700, CALM = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -22,7 +23,7 @@ export function heroCamera(cam, box, aspect, dir = [.62, .36, .72], pad = 1.12) 
 
 export class Viewer {
   constructor(host, { onframe, onmeasure, onwalk } = {}) {
-    this.host = host; this.on = { onframe, onmeasure, onwalk }; this.state = { stage: 10, roof: true, level: null, furniture: true, context: true }; this.mode = 'orbit'; this.keys = new Set(); this.stick = [0, 0]; this.active = true; this.sect = { on: false, axis: 'x', t: .5, flip: false }; this.sun = { lat: 37.5, date: '2026-12-22', hour: 14 }; this.marks = new THREE.Group(); this.labels = new THREE.Group(); this.labels.visible = false; this.measuring = false;
+    this.host = host; this.on = { onframe, onmeasure, onwalk }; this.state = { stage: 10, roof: true, level: null, walls: 'up', side: [1, 1], furniture: true, context: true }; this.mode = 'orbit'; this.keys = new Set(); this.stick = [0, 0]; this.active = true; this.sect = { on: false, axis: 'x', t: .5, flip: false }; this.sun = { lat: 37.5, date: '2026-12-22', hour: 14 }; this.marks = new THREE.Group(); this.labels = new THREE.Group(); this.labels.visible = false; this.measuring = false;
     const r = this.r = makeRenderer(); this.canvas = r.domElement; this.canvas.tabIndex = 0; this.canvas.setAttribute('aria-label', '집 3D 모형. 드래그로 돌리고 휠로 확대'); host.append(this.canvas); this.st = makeStage(r, { shadow: MOBILE() ? 1024 : 2048 }); this.scene = this.st.scene; this.over = new THREE.Scene(); this.over.add(this.marks, this.labels); this.shade = new Shade(MOBILE() ? .4 : .5); r.shadowMap.autoUpdate = false;
     this.cam = new THREE.PerspectiveCamera(30, 1, .08, 900); this.ctl = new OrbitControls(this.cam, this.canvas); Object.assign(this.ctl, { enableDamping: !CALM(), dampingFactor: .09, maxPolarAngle: Math.PI / 2 - .015, minDistance: 1.5, maxDistance: 130, zoomToCursor: true }); this.ctl.addEventListener('change', () => this.invalidate()); this.section = new Section(this.scene);
     const L = this.off = [], on = (t, e, f, o) => { t.addEventListener(e, f, o); L.push(() => t.removeEventListener(e, f, o)); };
@@ -39,7 +40,9 @@ export class Viewer {
     this.clearMarks(); this.buildLabels(); const old = this.walker; this.walker = new Walker(project, d, this.built); if (old && this.mode === 'walk') this.walker.place(old.pos.x, old.pos.y, old.pos.z, old.yaw); this.refresh(); this.applySun(); if (first) this.view('hero', true);
   }
   set(o) { Object.assign(this.state, o); this.refresh(); }
-  refresh() { if (!this.built) return; this.built.filter(this.state); this.openDoors(); this.applySection(); this.showLabels(); this.r.shadowMap.needsUpdate = true; this.invalidate(); }
+  refresh() { if (!this.built) return; this.lookSide(); if (this.built.filter(this.state)) this.section.load(this.built); this.openDoors(); this.applySection(); this.showLabels(); this.r.shadowMap.needsUpdate = true; this.invalidate(); }
+  /** 앞벽 내리기: 카메라가 선 쪽이 바뀌면 true */
+  lookSide() { const p = this.cam.position, t = this.ctl.target, s = this.state, n = sideOf(p.x - t.x, p.z - t.z, s.side); if (n[0] === s.side[0] && n[1] === s.side[1]) return false; s.side = n; return true; }
   /* ---- 해 ---- */
   setSun(o) { Object.assign(this.sun, o); this.applySun(); }
   applySun() { if (!this.built) return null; const s = this.sunInfo = sunAt(this.sun), v = azToPlan(s.az, this.project.site.north || 0), a = s.alt * Math.PI / 180, dir = new THREE.Vector3(v[0] * Math.cos(a), Math.sin(a), v[1] * Math.cos(a)), c = new THREE.Vector3(this.built.ctx.center[0], 0, this.built.ctx.center[1]), R = Math.min(34, this.built.ctx.radius + 7), m = this.st.setSun(s.alt, dir, c, R); this.night = 1 - m.day; const g = this.mats.get('glass'); g.emissiveIntensity = this.mode === 'walk' ? 0 : Math.max(0, this.night - .25) * .95; g.opacity = .26 + this.night * .42; this.scene.environmentIntensity = .7 - this.night * .42; this.st.hemi.intensity *= 1 - this.night * .45; this.mats.get('lamp').emissiveIntensity = .7 + this.night * 1.6; this.expose(); this.r.shadowMap.needsUpdate = true; this.invalidate(); return s; }
@@ -49,7 +52,7 @@ export class Viewer {
   /** 벽 속이 아니라 방 한가운데를 지나는 자르는 자리(0~1) */
   bestCut(axis) { const [a, b] = this.sectionRange(), o = this.built.house.position, off = axis === 'x' ? o.x : o.z, dir = axis === 'x' ? 'v' : 'h', at = this.d.floors.flatMap(f => f.walls.filter(w => w.dir === dir).map(w => w.at / 1000 + off)); let best = .5, top = -1e9; for (let t = .2; t <= .8; t += .01) { const p = a + (b - a) * t, v = Math.min(.9, ...at.map(q => Math.abs(q - p))) - Math.abs(t - .5) * 1.2; if (v > top) { top = v; best = t; } } return best; }
   sectionRange() { const b = this.built.box, a = this.sect.axis; return a === 'x' ? [b.min.x - .9, b.max.x + .9] : a === 'y' ? [b.min.z - .9, b.max.z + .9] : [.1, b.max.y + .3]; }
-  applySection() { if (!this.built) return; const s = this.sect, [a, b] = this.sectionRange(), p = a + (b - a) * s.t, c = this.built.box.getCenter(new THREE.Vector3()); this.section.set(s.on, s.axis, p, s.flip, c.toArray(), 200, e => this.state.stage >= e.from && this.built.show(e.part, e.floor, this.state)); const pl = s.on ? [this.section.plane] : null; this.mats.each(m => { if ((m.clippingPlanes?.length || 0) !== (pl?.length || 0)) m.needsUpdate = true; m.clippingPlanes = pl; m.clipShadows = true; }); }
+  applySection() { if (!this.built) return; const s = this.sect, [a, b] = this.sectionRange(), p = a + (b - a) * s.t, c = this.built.box.getCenter(new THREE.Vector3()); this.section.set(s.on, s.axis, p, s.flip, c.toArray(), 200, e => !e.off && this.state.stage >= e.from && this.built.show(e.part, e.floor, this.state)); const pl = s.on ? [this.section.plane] : null; this.mats.each(m => { if ((m.clippingPlanes?.length || 0) !== (pl?.length || 0)) m.needsUpdate = true; m.clippingPlanes = pl; m.clipShadows = true; }); }
   /* ---- 이름표 ---- */
   buildLabels() { this.disposeGroup(this.labels); const o = this.built.house.position; for (const f of this.d.floors) for (const r of f.rooms) { if (ROOM_TYPES[r.type]?.noArea) continue; const s = label(r.name, `${(r.w * r.h / 1e6).toFixed(1)}㎡`); s.position.set((r.x + r.w / 2) / 1000 + o.x, f.z0 / 1000 + 1.35, (r.y + r.h / 2) / 1000 + o.z); Object.assign(s.userData, { floor: f.index, room: r, area: r.w * r.h }); this.labels.add(s); } this.scaleLabels(); }
   /** 지금 보이는 층, 또는 칼이 지나간 방에만 이름을 단다 */
@@ -83,6 +86,7 @@ export class Viewer {
     if (this.mode === 'walk') { const k = this.keys, f = (k.has('f') ? 1 : 0) - (k.has('b') ? 1 : 0) - this.stick[1], s = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0) + this.stick[0]; if (this.walker.step(dt, f, s, k.has('x')) || f || s) more = true; this.walker.apply(this.cam); this.openDoors(); }
     else if (this.anim) { const a = this.anim; a.t = Math.min(1, a.t + dt / .75); const e = 1 - (1 - a.t) ** 3; this.cam.position.lerpVectors(a.p0, a.p1, e); this.ctl.target.lerpVectors(a.a0, a.a1, e); this.ctl.update(); if (a.t >= 1) this.anim = null; more = true; } else if (this.ctl.update()) more = true;
     for (const e of this.built.movers) if (e.t !== e.want) { e.t = CALM() ? e.want : Math.max(0, Math.min(1, e.t + Math.sign(e.want - e.t) * dt * 2.6)); pose(e); this.r.shadowMap.needsUpdate = true; more = true; }
+    if (this.state.walls === 'front' && this.mode !== 'walk' && this.lookSide()) this.refresh();
     this.draw(); this.on.onframe?.(this); if (more) this.invalidate(); else this.last = 0; }
   /** 카메라가 보는 진북 기준 방위(도) */
   heading() { const v = this.cam.getWorldDirection(new THREE.Vector3()); return (Math.atan2(v.x, -v.z) * 180 / Math.PI - (this.project?.site.north || 0) + 720) % 360; }

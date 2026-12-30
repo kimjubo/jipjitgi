@@ -21,6 +21,8 @@
 
 빌드 과정이 없다. 폴더에서 `python3 -m http.server`를 켜고 브라우저로 연다.
 
+`실제 땅에 세우기` 화면만 카카오 지도 서버를 부른다. 주소를 찾으면 그 주소가 카카오로 간다. 지도 열쇠(`js/place/kakao.js`)는 `kimjubo.github.io`에서만 듣는 공개용 JavaScript 키라, 다른 주소에 올리려면 카카오 개발자 사이트에서 자기 키를 받아 바꿔 넣어야 한다.
+
 검사는 `node test/model.mjs`처럼 하나씩 돌린다. 화면 검사(`plan-ui`, `persist`, `shot`)에는 Playwright가 필요하다. `consistency`는 `0/8`부터 `7/8`까지 나눠 돌릴 수 있다. 코드 규칙은 `CONTRACT.md`에 있다.
 
 ## 같이 쓴 것

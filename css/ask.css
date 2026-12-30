@@ -34,3 +34,7 @@
 .v-ask .brief{white-space:pre-wrap;font:15px/1.6 inherit;font-family:inherit;margin:12px 0 0}
 @media(max-width:700px){.v-ask .term>summary{grid-template-columns:1fr;gap:0}.v-ask .term .body{margin-left:0}.v-ask .tabs .seg{display:flex}.v-ask .tabs .seg button{flex:1 0 auto;padding:0 9px;font-size:14px}.v-ask .find{flex-basis:100%}.v-ask .cat{flex-basis:100%}
 .v-ask .chips{align-items:flex-start;flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px}.v-ask .chip{flex:none;max-width:80vw}.v-ask .me{max-width:92%}}
+/* 관련 서비스 */
+.v-ask .svc .lead{max-width:62ch;color:var(--mute);margin-bottom:20px}.v-ask .svc article{display:grid;gap:6px;padding:16px 4px;border-bottom:1px solid var(--line);max-width:760px}.v-ask .svc h3{font-size:17px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.v-ask .svc h3 small{font-size:14px;font-weight:400;color:var(--mute)}
+.v-ask .svc dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:15px}.v-ask .svc dt{color:var(--mute)}.v-ask .svc dd{margin:0}.v-ask .svc .go{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}.v-ask .svc .go a{padding:10px 0;font-weight:600}.v-ask .svc .off h3{color:var(--mute)}
+@media(max-width:700px){.v-ask .tabs{overflow-x:auto}.v-ask .tabs .seg{width:max-content;min-width:100%}}

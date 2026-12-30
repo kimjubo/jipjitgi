@@ -3,7 +3,7 @@ import { checkProject } from './core/projectfile.js';
 import { h, icon, btn, toast, fmt } from './core/ui.js';
 export const NAV = [
   ['시작', [['start','한눈에','home'], ['site','땅·법규','site']]],
-  ['설계', [['plan','평면 설계','plan'], ['model','3D 목업','cube'], ['drawings','설계도면','sheet'], ['engineering','구조·단열','gauge']]],
+  ['설계', [['plan','평면 설계','plan'], ['model','3D 목업','cube'], ['place','실제 땅에 세우기','eye'], ['drawings','설계도면','sheet'], ['engineering','구조·단열','gauge']]],
   ['인허가', [['docs','서류','check'], ['law','법령 원문','book']]],
   ['돈·자재', [['materials','자재 구매','cart'], ['budget','예산','won'], ['team','업체·견적','people']]],
   ['시공', [['schedule','공정표','cal'], ['build','시공 매뉴얼','hammer'], ['log','현장 일지','log']]],

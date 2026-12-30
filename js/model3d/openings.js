@@ -9,9 +9,9 @@ const slide = s => /미닫이|미서기|슬라이딩|포켓|연동|중문/.test(
 
 export function buildOpenings(P, d, W) {
   const movers = [], snaps = [];
-  for (const f of d.floors) for (const w of f.walls) for (const o of w.openings) { const r = basis(w), c = w.dir === 'h' ? o.x : o.y, z = f.z0 + (o.sill || 0); for (const s of [-1, 1]) for (const zz of [z, z + o.h]) snaps.push({ p: at(r, c + s * o.w / 2, (w.ext ? 1 : 0) * w.thick / 2, zz), floor: f.index });
+  for (const f of d.floors) for (const w of f.walls) for (const o of w.openings) { P.key = P.walls.of.get(w); const r = basis(w), c = w.dir === 'h' ? o.x : o.y, z = f.z0 + (o.sill || 0); for (const s of [-1, 1]) for (const zz of [z, z + o.h]) snaps.push({ p: at(r, c + s * o.w / 2, (w.ext ? 1 : 0) * w.thick / 2, zz), floor: f.index });
     if (o.kind === 'window') windowAt(P, f, w, o, r, c, z, W); else if (o.kind === 'door') doorAt(P, f, w, o, r, c, W, movers); else openAt(P, f, w, o, r, c); }
-  return { movers, snaps };
+  P.key = null; return { movers, snaps };
 }
 /** 네모 틀 */
 const ring = (g, r, s0, s1, z0, z1, d0, d1, k, kb = k) => { rbox(g, r, s0, s0 + k, d0, d1, z0, z1); rbox(g, r, s1 - k, s1, d0, d1, z0, z1); rbox(g, r, s0 + k, s1 - k, d0, d1, z1 - k, z1); rbox(g, r, s0 + k, s1 - k, d0, d1, z0, z0 + kb); };
@@ -34,7 +34,7 @@ function doorAt(P, f, w, o, r, c, W, movers) {
   const dc = ext ? T / 2 - 90 : 0, dh = ext ? 60 : T / 2 + 8, J = 38; rbox(fr, r, s0, s0 + J, dc - dh, dc + dh, z0, z1); rbox(fr, r, s1 - J, s1, dc - dh, dc + dh, z0, z1); rbox(fr, r, s0, s1, dc - dh, dc + dh, z1 - J, z1);
   if (ext) { rbox(fr, r, s0, s1, dc - 60, dc + 70, z0 - 20, z0 + 18); liner(P, f, w, o, r, c, z0, dc - 60, false); }
   else for (const q of [-1, 1]) { const a = q * T / 2, b = q * (T / 2 + 13), g = fr, k = 55; rbox(g, r, s0 - k, s0 + 2, a, b, z0, z1 + k); rbox(g, r, s1 - 2, s1 + k, a, b, z0, z1 + k); rbox(g, r, s0, s1, a, b, z1 - 2, z1 + k); }
-  const push = (parts, a0, a1) => movers.push({ parts, a0, a1, floor: f.index, from, part: 'door', c: at(r, c, 0, z0), w: o.w * K, ext });
+  const push = (parts, a0, a1) => movers.push({ wall: P.key, parts, a0, a1, floor: f.index, from, part: 'door', c: at(r, c, 0, z0), w: o.w * K, ext });
   const H = (o.h - J - 8) * K, y0 = (z0 + 6) * K, ang = (x, y) => Math.atan2(-y, x);
   if (sl && mid) { const q = (o.w - 2 * J) / 3; for (let i = 0; i < 3; i++) { const g = new Geo(), gl = new Geo(), L = q * K + .02, e = .028; g.box(0, 0, -.014, e, H, .014); g.box(L - e, 0, -.014, L, H, .014); g.box(e, 0, -.014, L - e, .09, .014); g.box(e, H - e, -.014, L - e, H, .014); g.box(e, H * .42, -.012, L - e, H * .42 + .02, .012); gl.face([[e, .09, 0], [L - e, .09, 0], [L - e, H - e, 0], [e, H - e, 0]], [0, 0, 1]);
       const pos = s => { const p = at(r, s, (i - 1) * 34, 0); return [p[0], y0, p[2]]; }, a = ang(...along); push([['dark', g], ['glass', gl]], { rot: a, pos: pos(s0 + J + i * q) }, { rot: a, pos: pos(s0 + J + (sw.h < 0 ? 2 : 0) * q + (i - 1) * 12) }); } return; }

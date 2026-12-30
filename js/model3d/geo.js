@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 
 export class Geo {
-  constructor() { this.p = []; this.n = []; this.t = []; }
+  constructor(own) { this.p = []; this.n = []; this.t = []; this.own = own; this.k = null; this.cuts = [[0, null]]; }
+  /** 지금 짓는 벽 이름(own.key)이 바뀐 자리를 적어 둔다 */
+  mark() { const k = this.own?.key ?? null; if (k !== this.k) this.cuts.push([this.p.length / 3, this.k = k]); }
   get empty() { return !this.p.length; }
-  tri(a, b, c, n, ua, ub, uc) { this.p.push(...a, ...b, ...c); if (n.length === 9) this.n.push(...n); else this.n.push(...n, ...n, ...n); this.t.push(...ua, ...ub, ...uc); }
+  tri(a, b, c, n, ua, ub, uc) { this.mark(); this.p.push(...a, ...b, ...c); if (n.length === 9) this.n.push(...n); else this.n.push(...n, ...n, ...n); this.t.push(...ua, ...ub, ...uc); }
   /** 볼록 다각형. n 방향에서 보아 반시계가 되도록 순서를 스스로 맞춘다. uv=[u,v] 배열(없으면 방향에 맞춰 미터 좌표) */
   face(pts, n, uv) {
     const e = (a, b) => [b[0] - a[0], b[1] - a[1], b[2] - a[2]], cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -31,7 +33,7 @@ export class Geo {
   }
   /** three 기하를 붙인다(이동·회전 행렬 적용) */
   add(g, m) {
-    const q = g.index ? g.toNonIndexed() : g; if (m) q.applyMatrix4(m); const push = (a, b) => { for (let i = 0; i < b.length; i++) a.push(b[i]); };
+    this.mark(); const q = g.index ? g.toNonIndexed() : g; if (m) q.applyMatrix4(m); const push = (a, b) => { for (let i = 0; i < b.length; i++) a.push(b[i]); };
     push(this.p, q.attributes.position.array); push(this.n, q.attributes.normal.array); push(this.t, q.attributes.uv.array); if (q !== g) q.dispose(); g.dispose();
   }
   cyl(x, y0, z, y1, r0, r1 = r0, seg = 16) { this.add(new THREE.CylinderGeometry(r1, r0, y1 - y0, seg), new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z)); }
@@ -62,11 +64,11 @@ export const ST = { found: 0, frame: 1, roofframe: 2, sheath: 3, wrap: 4, window
 export const S = (...steps) => { const out = []; let cur = null; for (let i = 0; i <= LAST; i++) { const s = steps.find(q => q[0] === i); if (s) cur = s[1]; out.push(cur); } return out; };
 /** 부위별 바구니 모음 */
 export class Parts {
-  constructor() { this.map = new Map(); this.solids = new Map(); }
+  constructor(walls) { this.map = new Map(); this.solids = new Map(); this.walls = walls; this.key = null; }
   /** part: 부위, floor: 층(보기 거르기용), mats: S(...) 또는 재질 이름(완성 뒤 내장 단계부터) */
-  g(part, floor, mats) { if (typeof mats === 'string') mats = S([ST.interior, mats]); const k = part + '|' + floor + '|' + mats.join(); let e = this.map.get(k); if (!e) this.map.set(k, e = { part, floor, mats, geo: new Geo() }); return e.geo; }
+  g(part, floor, mats) { if (typeof mats === 'string') mats = S([ST.interior, mats]); const k = part + '|' + floor + '|' + mats.join(); let e = this.map.get(k); if (!e) this.map.set(k, e = { part, floor, mats, geo: new Geo(this) }); return e.geo; }
   /** 단면 자르기 때 속을 채울 닫힌 덩어리 */
-  solid(kind, part, floor, from = ST.interior) { const k = kind + '|' + part + '|' + floor + '|' + from; let e = this.solids.get(k); if (!e) this.solids.set(k, e = { kind, part, floor, from, geo: new Geo() }); return e.geo; }
+  solid(kind, part, floor, from = ST.interior) { const k = kind + '|' + part + '|' + floor + '|' + from; let e = this.solids.get(k); if (!e) this.solids.set(k, e = { kind, part, floor, from, geo: new Geo(this) }); return e.geo; }
 }
 
 /* ---------- 평면 도우미(mm) ---------- */

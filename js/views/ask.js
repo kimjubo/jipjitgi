@@ -2,6 +2,7 @@
 import { h, btn, pageHead, segmented, modal } from '../core/ui.js';
 import { GLOSSARY, CATS, searchTerms, norm, GLOSSARY_AS_OF } from '../data/glossary.js';
 import { FAQ, FAQ_GROUPS } from '../ask/faq.js';
+import { SERVICES, SERVICE_GROUPS, SERVICES_AS_OF } from '../data/services.js';
 import { LAWS } from '../data/laws.js';
 import { link } from '../ask/markdown.js';
 import { mountChat } from '../ask/chat.js';
@@ -14,22 +15,28 @@ export function mount(root, ctx) {
   const { store } = ctx, hasAI = typeof window.claude?.use === 'function';
   let tab = hasAI ? 'chat' : 'faq', ai = hasAI ? 'wait' : 'off', q = '', cat = '', chat = null, dead = false;
 
-  const seg = h('div.tabs'), panel = { chat: h('div.chat'), faq: h('div.faq'), terms: h('div.terms') };
+  const seg = h('div.tabs'), panel = { chat: h('div.chat'), faq: h('div.faq'), terms: h('div.terms'), svc: h('div.svc') };
   const search = h('input', { id: 'askfind', type: 'search', autocomplete: 'off', placeholder: '예: 공구리, 결로, ㄱㅍㅇ', oninput: e => { q = e.target.value; drawSeg(); drawList(); } });
   const pick = h('select', { id: 'askcat', onchange: e => { cat = e.target.value; drawList(); drawSeg(); } }, h('option', { value: '' }, '모든 분야'), CATS.map(([id, l]) => h('option', { value: id }, l)));
   const catField = h('div.field.cat', h('label', { htmlFor: 'askcat' }, '분야'), pick);
   const tools = h('div.tools', h('div.field.find', h('label', { htmlFor: 'askfind' }, '찾기'), search), catField);
-  root.append(pageHead('물어보기', '집짓다 막히면 여기서 풀어. 현장에서 처음 듣는 말도 찾아봐.'), seg, tools, panel.chat, panel.faq, panel.terms);
+  root.append(pageHead('물어보기', '집짓다 막히면 여기서 풀어. 현장에서 처음 듣는 말도 찾아봐.'), seg, tools, panel.chat, panel.faq, panel.terms, panel.svc);
 
   const faqHits = () => { const w = q.trim().split(/\s+/).map(norm).filter(Boolean); return FAQ.filter(f => w.every(x => FAQ_KEY.get(f.id).includes(x))); };
+  const svcHits = () => { const w = q.trim().split(/\s+/).map(norm).filter(Boolean); return SERVICES.filter(s => w.every(x => norm([s.name, s.by, s.what, s.when, s.warn].join(' ')).includes(x))); };
+  function drawSvc() {
+    const hits = svcHits(); panel.svc.replaceChildren(h('p.lead', '이 앱과 비슷하거나 이어서 쓸 만한 한국 서비스야. 써 보고 권하는 게 아니라 홈페이지와 기사에서 확인한 내용이고, 광고도 보증도 아니야.'),
+      ...(hits.length ? SERVICE_GROUPS.map(([id, n]) => [n, hits.filter(s => s.group === id)]).filter(g => g[1].length).map(([n, l]) => h('section', h('h2', n), h('div', l.map(s => h('article', { class: s.off ? 'off' : null }, h('h3', s.name, s.by !== s.name && h('small', s.by), s.off && h('span.badge.warn', '중단')), h('p', s.what), h('dl', h('dt', '언제'), h('dd', s.when), h('dt', '비용'), h('dd', s.cost)), s.warn && h('p.base', s.warn), h('div.go', s.links.map(([u, t]) => link(u, t)), !s.home && h('span.base', '공식 홈페이지는 못 찾았어'))))))) : [h('div.empty', h('p', `"${q.trim()}"이(가) 들어간 서비스는 없어.`), h('div.row', btn('검색 지우기', clear)))]),
+      h('p.foot', `${SERVICES_AS_OF.replaceAll('-', '.')}에 확인했어. 주소와 값은 바뀔 수 있어. 땅 주소나 연락처를 넣기 전에 그 사이트의 개인정보 안내를 읽어.`));
+  }
   function drawSeg() {
-    const on = seg.contains(document.activeElement), n = q.trim() ? [faqHits().length, searchTerms(q, cat).length] : [FAQ.length, searchTerms('', cat).length];
-    seg.replaceChildren(segmented([...(ai === 'off' ? [] : [['chat', 'AI에게 묻기']]), ['faq', `자주 묻는 질문 ${n[0]}`], ['terms', `용어사전 ${n[1]}`]], tab, go));
+    const on = seg.contains(document.activeElement), n = q.trim() ? [faqHits().length, searchTerms(q, cat).length] : [FAQ.length, searchTerms('', cat).length]; n.push(svcHits().length);
+    seg.replaceChildren(segmented([...(ai === 'off' ? [] : [['chat', 'AI에게 묻기']]), ['faq', `자주 묻는 질문 ${n[0]}`], ['terms', `용어사전 ${n[1]}`], ['svc', `관련 서비스 ${n[2]}`]], tab, go));
     if (on) seg.querySelector('[aria-pressed=true]')?.focus();
   }
   function go(t) { tab = t; draw(); }
   function draw() { drawSeg(); for (const k in panel) panel[k].hidden = k !== tab; tools.hidden = tab === 'chat'; catField.hidden = tab !== 'terms'; if (tab !== 'chat') drawList(); }
-  function drawList() { tab === 'faq' ? drawFaq() : drawTerms(); }
+  function drawList() { ({ faq: drawFaq, terms: drawTerms, svc: drawSvc })[tab](); }
   const toView = id => VIEW[id] && btn(`${VIEW[id]} 화면으로`, () => ctx.go(id), { icon: 'right' });
   const more = t => ai === 'on' && btn('AI에게 더 묻기', () => { go('chat'); chat.prefill(t); }, { icon: 'chat', kind: 'ghost' });
   const clear = () => { q = cat = ''; search.value = ''; pick.value = ''; draw(); search.focus(); };
