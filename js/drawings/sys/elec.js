@@ -1,6 +1,7 @@
 // 전기 자동 배치와 회로 계산. 그리기는 ../mep.js. 단위 실제 mm, VA.
 import { inner, openingsOf, mainDoor, latchPoint, wallSpot } from './base.js';
 import { allFixtures } from './fixtures.js';
+import { LIFT, liftOf } from '../../engine/lift.js';
 
 const WPM = { living: 8, kitchen: 8, master: 6, bed: 6, study: 8, bath: 6, hall: 5, entry: 5, dress: 6, utility: 5, storage: 4, boiler: 4, stairs: 5, etc: 6 }; // LED 조명 밀도 W/㎡ 어림값
 
@@ -11,7 +12,7 @@ export function elecModel(project, d) {
     const m = { floor, fixtures: list, lights: [], switches: [], outlets: [], weak: [], panel: null, tel: null }, taken = [];
     const L = (room, kind, x, y, W, o = {}) => m.lights.push({ room, kind, x, y, W, ...o });
     for (const r of floor.rooms) {
-      if (r.type === 'void') continue; const b = inner(floor, r), cx = b.x + b.w / 2, cy = b.y + b.h / 2, A = b.w * b.h / 1e6, W = Math.max(10, Math.ceil(A * (WPM[r.type] || 6) / 5) * 5);
+      if (r.type === 'void' || r.type === 'lift') continue; const b = inner(floor, r), cx = b.x + b.w / 2, cy = b.y + b.h / 2, A = b.w * b.h / 1e6, W = Math.max(10, Math.ceil(A * (WPM[r.type] || 6) / 5) * 5);
       const long = Math.max(b.w, b.h), hz = b.w >= b.h;
       if (r.type === 'hall' || r.type === 'stairs') { const n = Math.max(1, Math.round(long / 1800)); for (let i = 0; i < n; i++) { const v = (i + .5) / n; L(r, 'down', hz ? b.x + b.w * v : cx, hz ? cy : b.y + b.h * v, Math.max(8, Math.round(W / n))); } }
       else if (r.type === 'entry') L(r, 'sensor', cx, cy, W);
@@ -56,7 +57,7 @@ export function elecModel(project, d) {
     const W = (room, kind, target, o = {}) => m.weak.push({ ...wallSpot(floor, room, target, taken, { win: 'low', gap: 230 }), room, kind, ...o });
     const boiler = list.find(q => q.type === 'boiler'), bigA = 150;
     for (const r of floor.rooms) {
-      if (r.type === 'void') continue; const b = inner(floor, r), A = b.w * b.h / 1e6, tv = m.outlets.find(o => o.room === r && o.name === 'TV'), g = m.outlets.find(o => o.room === r && o.kind === 'g');
+      if (r.type === 'void' || r.type === 'lift') continue; const b = inner(floor, r), A = b.w * b.h / 1e6, tv = m.outlets.find(o => o.room === r && o.name === 'TV'), g = m.outlets.find(o => o.room === r && o.kind === 'g');
       if (r.type === 'living') { if (tv) { W(r, 'TV', [tv.x, tv.y]); W(r, 'LAN', [tv.x, tv.y]); } const s = m.switches.find(q => q.of === r); W(r, 'WP', s ? [s.x, s.y] : [b.x, b.y]); m.weak.push({ kind: 'AP', x: b.x + b.w / 2, y: b.y + b.h * .3, room: r, ceil: 1 }); }
       if (['master', 'bed', 'study'].includes(r.type) && g) { W(r, 'LAN', [g.x, g.y]); if (r.type === 'master') W(r, 'TV', [g.x, g.y]); }
       if (['living', 'master', 'bed', 'study', 'bath', 'dress'].includes(r.type)) { const s = m.switches.find(q => q.of === r); if (s) W(s.room, 'T', [s.x, s.y], { of: r }); }
@@ -87,6 +88,7 @@ function circuits(project, d, floors) {
     const va = sum(os, o => o.va), big = n === '인덕션', wet = n === '욕실', c = add((big ? '인덕션(전용)' : rid ? (multi ? floors.find(m => m.outlets.includes(os[0])).floor.name + ' ' : '') + os[0].room.name : n) + (/에어컨|세탁|냉장고|식기/.test(n) ? '(전용)' : wet || n === '외부' ? ' 콘센트' : ''), va, { br: big ? '32A' : '20A', sens: wet ? '15mA' : '30mA', wire: big ? 'HFIX 6㎟×2, 접지 6㎟' : GEN.wire, cnt: `${os.length}개소`, kind: 'ded' }); os.forEach(o => { o.c = c; }); }
   if (/정화조|오수|개인/.test(site.sewer || '')) add('정화조·오수처리 송풍기(외부)', 100, { ...GEN, cnt: '1', kind: 'ded' });
   if (/지하수|관정/.test(site.water || '')) add('지하수 펌프(외부)', 750, { ...GEN, cnt: '1', kind: 'ded' });
+  if (liftOf(d)) add('엘리베이터(전용)', LIFT.kw * 1000, { br: LIFT.breaker + 'A', sens: '30mA', wire: 'HFIX 6㎟×2, 접지 6㎟', cnt: '1', kind: 'ded', lift: true }); // 단상 220V 제품으로 본 어림값. 3상 제품이면 업체 값으로 바꾼다
   add('예비', 0, { br: '20A', sens: '30mA', wire: '-', cnt: '-', kind: 'spare' }); add('예비(전기차·태양광 협의)', 0, { br: '-', sens: '-', wire: '-', cnt: '-', kind: 'spare' });
   const total = sum(cs, c => c.va), demand = Math.min(total, 3000) + Math.max(0, total - 3000) * .4, amp = demand / 220, main = [40, 50, 60, 75, 100, 125].find(a => a >= amp * 1.25) || 150;
   return { circuits: cs, load: { total, demand, amp, main, kw: Math.max(5, Math.ceil(demand / 1000)), feeder: main <= 50 ? '16㎟' : main <= 75 ? '25㎟' : '35㎟' } };

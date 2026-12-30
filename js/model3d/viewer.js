@@ -70,7 +70,7 @@ export class Viewer {
     else { this.mode = 'orbit'; this.state.walk = false; this.keys.clear(); this.stick = [0, 0]; this.ctl.enabled = true; this.cam.fov = 30; this.cam.near = .08; if (this.saved) { this.cam.position.copy(this.saved[0]); this.ctl.target.copy(this.saved[1]); } this.cam.up.set(0, 1, 0); this.ctl.update(); }
     this.cam.updateProjectionMatrix(); this.scaleLabels(); this.refresh(); this.applySun(); this.on.onwalk?.(this.mode); }
   /* ---- 문 ---- */
-  openDoors() { const peel = !this.state.roof || this.state.level != null || (this.sect.on && this.sect.axis === 'z'), w = this.walker; let ch = false; for (const e of this.built.movers) { let want = !e.ext && peel ? 1 : 0; if (this.mode === 'walk') want = Math.hypot(e.c[0] - w.pos.x, e.c[2] - w.pos.y) < (e.t > .5 ? 1.9 : 1.45) && Math.abs(e.c[1] - w.pos.z) < 1 ? 1 : 0; if (want !== e.want) { e.want = want; ch = true; } } return ch; }
+  openDoors() { const peel = !this.state.roof || this.state.level != null || (this.sect.on && this.sect.axis === 'z'), w = this.walker; let ch = false; for (const e of this.built.movers) { let want = !e.ext && peel ? 1 : 0; if (this.mode === 'walk') want = Math.hypot(e.c[0] - w.pos.x, e.c[2] - w.pos.y) < (e.t > .5 ? 1.9 : 1.45) && Math.abs(e.c[1] - w.pos.z) < 1 ? 1 : 0; if (e.lift) want = 0; if (want !== e.want) { e.want = want; ch = true; } } return ch; }
   /* ---- 치수 재기 ---- */
   setMeasure(v) { this.measuring = v; this.canvas.style.cursor = v ? 'crosshair' : ''; if (!v) this.first = null; }
   clearMarks() { this.disposeGroup(this.marks); this.first = null; this.invalidate(); }

@@ -66,3 +66,4 @@ dialog .checks{list-style:none;margin:6px 0 0;padding:0;font-size:15px}dialog .c
 .memo{display:grid;grid-template-columns:86px 1fr auto;gap:10px;width:100%;min-height:44px;padding:10px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}.memo small{color:var(--mute);font-size:13px}.memo.done span{color:var(--mute)}
 @media(max-width:600px){dialog .dxgrid{grid-template-columns:1fr}.memo{grid-template-columns:78px 1fr}.memo small{grid-column:2}}
 .v-drawings .dhead .link{padding:12px 8px;margin:-12px -8px}.v-drawings .list button:focus-visible{outline-offset:-3px}
+dialog .export .made{display:grid;gap:10px;justify-items:start;margin-top:12px}dialog .export .made:empty{display:none}dialog .export section>.row{margin-top:12px}

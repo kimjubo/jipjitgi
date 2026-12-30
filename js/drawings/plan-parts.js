@@ -3,6 +3,7 @@ import { LW, line, rect, poly, path, circle, text, hatch, loops, textW } from '.
 import { SYSTEMS, systemLayers, ROOM_TYPES, outlineLoops, unionRects } from '../core/model.js';
 import { fixturesOf } from './sys/fixtures.js'; // 물 쓰는 기구 자리는 설비도와 같은 계산을 쓴다
 import { swing } from './sys/base.js';
+import { carBox, liftDoors } from '../engine/lift.js';
 
 /** 시야: 집 좌표 → 종이. V.x(집x) V.y(집y) V.k(배율) */
 export const viewport = (ox, oy, k) => ({ k, x: v => ox + v * k, y: v => oy + v * k, r: a => [ox + a.x * k, oy + a.y * k, a.w * k, a.h * k], box: a => ({ x: ox + a.x * k, y: oy + a.y * k, w: a.w * k, h: a.h * k }) });
@@ -197,5 +198,15 @@ export function drawStairs(room, f, V, { down, height }) {
   const m2 = sp.n - 2 - (Math.ceil(sp.n / 2) - 1), tp = sp.turn ? (down ? P(L - W / 2 - (m2 - 1.5) * sp.tread, W * .75) : P(L - W / 2 - (Math.ceil(sp.n / 2) - 2.5) * sp.tread, W / 4)) : P(down ? L - 700 : Math.max(0, L - (sp.n - 1) * sp.tread) + 650, W / 2);
   s += text(tp[0], tp[1], down ? 'DN' : 'UP', { size: 2.4, bold: true, mid: true, bg: true });
   return { svg: s, spec: sp };
+}
+/** 엘리베이터: X 친 카와 안쪽 문, 양옆 가이드 레일, 뒤쪽 균형추 */
+export function drawLift(room, f, V) {
+  const I = innerRect(room, f), side = liftDoors(f, room)[0]?.side || 'S', c = carBox({ I, side }), b = V.box(c), ns = side === 'N' || side === 'S', o = { w: LW.thin }, R = a => { const q = V.box(a); return rect(q.x, q.y, q.w, q.h, { w: LW.thin, fill: '#fff' }); };
+  let s = rect(b.x, b.y, b.w, b.h, { w: LW.main, fill: '#fff' }) + line(b.x, b.y, b.x + b.w, b.y + b.h, o) + line(b.x + b.w, b.y, b.x, b.y + b.h, o);
+  const dw = Math.min(800, (ns ? c.w : c.h) - 80), gate = 45, far = ns ? I.h - c.h - 90 : I.w - c.w - 90; // 카 문
+  s += ns ? R({ x: c.x + (c.w - dw) / 2, y: side === 'N' ? c.y : c.y + c.h - gate, w: dw, h: gate }) : R({ x: side === 'W' ? c.x : c.x + c.w - gate, y: c.y + (c.h - dw) / 2, w: gate, h: dw });
+  for (const e of [0, 1]) s += ns ? R({ x: e ? c.x + c.w + 12 : c.x - 72, y: c.y + c.h / 2 - 35, w: 60, h: 70 }) : R({ x: c.x + c.w / 2 - 35, y: e ? c.y + c.h + 12 : c.y - 72, w: 70, h: 60 });
+  if (far > 170) s += ns ? R({ x: c.x + c.w * .15, y: side === 'N' ? c.y + c.h + 40 : c.y - 140, w: c.w * .7, h: 100 }) : R({ x: side === 'W' ? c.x + c.w + 40 : c.x - 140, y: c.y + c.h * .15, w: 100, h: c.h * .7 });
+  return s;
 }
 export const isWet = r => !!ROOM_TYPES[r.type]?.wet;

@@ -1,6 +1,7 @@
 // 3D 목업 화면. 엔진은 js/model3d/viewer.js, 여기는 조작판만.
 import { h, icon, btn, toast, note, segmented, field, fmt } from '../core/ui.js';
 import { saveFile } from '../core/files.js';
+import { MAX_FLOORS } from '../core/model.js';
 import { stageList } from '../model3d/stages.js';
 import { EXT_LIST, ROOF_LIST } from '../model3d/materials.js';
 import { CAP } from '../model3d/section.js';
@@ -61,7 +62,7 @@ export async function mount(root, ctx) {
     const fl = store.derived.floors; if (tab === 'look') panel.replaceChildren(...[
       h('h2', '집 안 들여다보기'), segmented(PEEL.map(p => p.slice(0, 2)), peelNow(), setPeel, '벽과 지붕 보기'), h('p.mute.peelsay', PEEL.find(p => p[0] === peelNow())[2]),
       fl.length > 1 ? h('div.gap', h('p.lb', '층별로 보기'), segmented([['all', '전체'], ...fl.map(f => [String(f.index), f.name])], V.state.level == null ? 'all' : String(V.state.level), v => { V.set({ level: v === 'all' ? null : +v }); if (v !== 'all' && V.mode !== 'walk') V.view('peel'); drawPanel(); }, '층 고르기')) : null,
-      fl.length < 3 && hasRooms() ? h('div.upfloor', btn(`${fl.length + 1}층 올리기`, addFloor, { icon: 'plus', kind: 'primary' }), h('p.mute', fl.length === 1 ? '위층 방과 계단 자리까지 같이 정해.' : '아래층 계단에 맞춰 계단 자리도 정해.')) : null,
+      fl.length < MAX_FLOORS && hasRooms() ? h('div.upfloor', btn(`${fl.length + 1}층 올리기`, addFloor, { icon: 'plus', kind: 'primary' }), h('p.mute', fl.length === 1 ? '위층 방과 계단 자리까지 같이 정해.' : '아래층 계단에 맞춰 계단 자리도 정해.')) : null,
       check('방 이름과 넓이', labels, v => { labels = v; V.setLabels(v); if (v && !V.sect.on && V.state.roof && V.state.level == null) { V.set({ roof: false }); if (V.mode !== 'walk') V.view('peel'); drawPanel(); } }, '넓이는 벽 중심선 기준'), check('가구', V.state.furniture, v => V.set({ furniture: v })), check('이웃·나무·사람', V.state.context, v => V.set({ context: v }), '이웃집과 나무는 가정. 사람은 어른 1.7m, 아이 1.1m'),
       h('h2', '내 땅에서 보기'), h('div.row', btn('실제 땅에 세우기', () => ctx.go('place'), { icon: 'site' })), h('p.mute', '카카오 위성지도와 길거리 사진 위에 이 집을 실제 크기로 세워.'),
       h('h2', '치수 재기'), h('div.row', btn(V.measuring ? '재기 끝내기' : '두 점 재기', () => { V.setMeasure(!V.measuring); mText = ''; drawCams(); drawPanel(); }, { icon: 'ruler', kind: V.measuring ? 'primary' : '' }), btn('지우기', () => { V.clearMarks(); mText = ''; drawCams(); }, { icon: 'trash' })), h('p.mute', '마감면 기준이라 도면의 벽 중심선 치수보다 벽 두께만큼 짧아. 자재는 현장에서 다시 재고 주문해.')].filter(Boolean));

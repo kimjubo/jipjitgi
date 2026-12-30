@@ -19,7 +19,7 @@ export function mount(root, ctx) {
 
   const body = h('div.m-body'), summary = h('section.m-sum', { 'aria-label': '자재비 합계' }), bar = h('div.m-selbar', { hidden: true }), list = h('div.m-list');
   root.append(h('div.view.v-materials',
-    pageHead('자재 구매', null, btn('CSV 저장', saveCsv, { icon: 'down' }), btn('단가 근거', showBasis, { icon: 'info' })), body, bar));
+    pageHead('자재 구매', null, btn('내보내기', openExport, { icon: 'down' }), btn('단가 근거', showBasis, { icon: 'info' })), body, bar));
 
   function recalc() { const e = ext(); items = applyPrices(computeBOQ(store.project, store.derived), e.prices).map(i => ({ ...i, status: e.status[i.id] || 'need', paid: e.paid[i.id] })); plan(); drawSummary(); }
   /** 공정표가 있으면 작업 시작일에서 납기를 거꾸로 빼 주문일을 구한다 */
@@ -110,9 +110,18 @@ export function mount(root, ctx) {
   }
 
   /* ---------- 저장·근거 ---------- */
+  const fileBase = () => store.project.meta.name.replace(/[\\/:*?"<>|]/g, '_');
+  function openExport() {
+    if (!items.length) return toast('내보낼 자재가 없어. 평면부터 그려'); const out = h('p.m-hint', { role: 'status' });
+    const xl = btn('엑셀 저장', async () => { xl.disabled = true;
+      try { const { buildBook } = await import('../export/book.js'), r = await buildBook(store.project, store.derived); await saveFile(`${fileBase()}_공사비내역.xlsx`, r.blob, r.blob.type); out.textContent = `자재비 ${fmt.won(r.totals.material)}, 총액 ${fmt.won(r.totals.total)}. 화면과 같은 값.`; }
+      catch (e) { console.error(e); out.textContent = '엑셀 파일을 못 만들었어. CSV로 저장해.'; } finally { xl.disabled = false; } }, { icon: 'down', kind: 'primary' });
+    modal({ title: '내보내기', body: h('div.v-materials.m-export', h('section', h('h4', '엑셀 내역서'), h('p', '업체와 단가를 맞출 때. 요약, 공종별 내역, 자재 주문표 세 장. 노란 칸의 단가를 고치면 합계가 따라 바뀌어.'), xl, out),
+      h('section', h('h4', 'CSV 목록'), h('p', '다른 표 프로그램이나 장부 앱에 옮겨 넣을 때. 한 장짜리 표라 계산식은 없어.'), btn('CSV 저장', saveCsv, { icon: 'down' }))) });
+  }
   function saveCsv() {
     const rows = [['공정', '분류', '품목', '규격', '정미 수량', '단위', '할증(%)', '주문량', '주문 단위', '단가(원)', '금액(원)', '단가 고침', '상태', '실제로 산 값(원)', '구매처', '납기(일)', '주문일', '물량 계산', '알아둘 것'], ...items.map(i => [stageOf(i.stage).name, i.group, i.name, i.spec, i.qty, i.unit, i.waste, i.orderQty, i.orderUnit, i.price, i.amount, i.edited ? '예' : '', stName(i.status), i.paid ?? '', i.where, i.lead, due.get(i.id) ? fmt.iso(due.get(i.id).order) : '', i.formula, i.tip]), [], ['합계', '', '', '', '', '', '', '', '', '', items.reduce((s, i) => s + i.amount, 0), '', '', items.reduce((s, i) => s + (i.paid || 0), 0)], [`단가는 ${PRICE_AS_OF} 기준 추정 대표값, 부가세 별도. 견적으로 확인할 것`]];
-    saveFile(`${store.project.meta.name.replace(/[\\/:*?"<>|]/g, '_')}-자재목록.csv`, csv(rows), 'text/csv');
+    saveFile(`${fileBase()}-자재목록.csv`, csv(rows), 'text/csv');
   }
   async function showBasis() {
     const n = Object.keys(ext().prices).length;

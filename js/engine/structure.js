@@ -22,6 +22,8 @@ export function checkStructure(p, d, M = members(p, d)) {
   const o = M.opts, sys = p.house.system, frame = M.dead.frame, wood = sys === '목구조', st = r => r > 1.0001 ? 'fail' : r > .95 ? 'warn' : 'ok', steel = frame && !wood, soft = s => steel && s === 'ok' ? 'info' : s;
   const steelNote = steel ? ' 지금 집은 경량철골이라 목구조로 바꿔 본 어림값이야. 스틸 부재는 제조사 경간표로 정해.' : '', LW = 'KDS 41 50 목구조 허용응력설계 취지(원문 대조 필요)', G1 = '바닥·지붕', G2 = '벽', G3 = '지진·바람', G4 = '기초', G5 = '서류';
 
+  const F0 = d.areas.floors; if (F0 >= 3) { const rc = sys === '철근콘크리트', bad = !rc && F0 >= 4 || sys === '조적';
+    add('story-scope', G5, `${F0}층은 간이 계산 밖`, bad ? 'fail' : F0 >= 4 || !rc ? 'warn' : 'info', `${F0}층, ${sys}`, rc ? '3층까지 참고' : sys === '조적' ? '2층까지 참고' : '3층까지 참고', rc ? '층이 높을수록 지진과 바람에 휘는 힘, 기초로 내려오는 무게가 커져. 이 화면은 그 힘의 흐름을 다 보지 못해.' : `${sys} 어림 기준은 3층까지만 갖고 있어. ${F0 >= 4 ? '아래 숫자가 통과로 나와도 믿지 마. ' : ''}${sys === '조적' ? '벽돌만 쌓은 벽은 옆으로 미는 힘에 약해.' : '벽 끝이 들리는 힘과 아래층 벽이 받는 무게가 크게 늘어.'}`, rc ? '건축구조기술사 구조계산을 받아서 벽 두께와 철근을 정해.' : `구조를 철근콘크리트로 바꾸는 걸 권해. 그대로 가려면 건축구조기술사가 처음부터 계산해야 해.`, '앱의 간이 기준 범위. 건축법 시행령 제32조·제91조의3도 확인', [`높이 ${mm(d.areas.height)}, 연면적 ${n(d.areas.gross)}㎡`], 'known'); }
   // 바닥·지붕
   for (const k of ['floor', 'flat', 'roof']) {
     const list = M.spans.filter(s => s.kind === k); if (!list.length) continue; const bad = list.filter(s => !s.fits), w = worst(list), nm = `${w.floorName} ${w.room.name}`;

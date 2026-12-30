@@ -1,7 +1,7 @@
 // 평면 캔버스 SVG 문자열. 좌표는 집 mm 그대로, 화면에서 일정한 굵기는 u(mm/px)를 곱해 만든다.
 import { ROOM_TYPES } from '../core/model.js';
 import { esc } from '../core/ui.js';
-import { furnish, drawItem, drawStairs, doorSwing, viewport } from '../drawings/plan-parts.js';
+import { furnish, drawItem, drawStairs, drawLift, doorSwing, viewport } from '../drawings/plan-parts.js';
 import { lightGroups } from '../engine/rules.js';
 const isSlide = s => /미닫이|미서기|슬라이딩|포켓|연동|중문/.test(s || '');
 const N = v => Math.round(v * 10) / 10, num = v => Math.round(v).toLocaleString('ko-KR');
@@ -51,7 +51,7 @@ export function drawPlan(project, d, S, view, { dragging } = {}) {
   // 아래층 비침
   const lo = S.opts.below && d.floors[S.floor - 1];
   if (lo) { s += `<g class="ghost">` + lo.rects.map(r => R(r.x, r.y, r.w, r.h, 'fill="var(--panel)"')).join('') + lo.walls.map(w => R(...wallBox(w), 'fill="var(--line)"')).join('');
-    s += lo.rooms.filter(r => r.type === 'stairs').map(r => R(r.x, r.y, r.w, r.h, `fill="var(--pinkbg)" stroke="var(--pink)" stroke-width="${N(2 * u)}" stroke-dasharray="${N(6 * u)}"`)).join('') + '</g>'; }
+    s += lo.rooms.filter(r => r.type === 'stairs' || r.type === 'lift').map(r => R(r.x, r.y, r.w, r.h, `fill="var(--pinkbg)" stroke="var(--pink)" stroke-width="${N(2 * u)}" stroke-dasharray="${N(6 * u)}"`)).join('') + '</g>'; }
   // 방 바닥
   for (const r of f.rooms) { const sel = S.sel?.kind === 'room' && S.sel.id === r.id;
     s += R(r.x, r.y, r.w, r.h, r.type === 'void' ? 'fill="var(--bg)" fill-opacity=".6"' : `fill="${ROOM_TYPES[r.type]?.color || '#e8e8e4'}" fill-opacity="${lo ? .82 : 1}"`);
@@ -60,7 +60,7 @@ export function drawPlan(project, d, S, view, { dragging } = {}) {
   // 가구·계단: 방이 그대로면 다시 계산하지 않는다
   const key = JSON.stringify([f.id, S.opts.furniture, f.height, project.house.system, project.house.finishes.heating, S.floor, f.rooms, f.walls.map(w => w.openings.map(o => [o.id, o.w, o.x, o.y, o.flip, o.style]))]);
   if (key !== fCache.key) { let q = '';
-    for (const r of f.rooms) try { if (r.type === 'stairs') { const dn = f.index > 0; q += drawStairs(r, f, PAPER, { down: dn, height: (dn ? d.floors[f.index - 1] : f).height }).svg; } else if (S.opts.furniture) q += furnish(r, f, project).items.map(i => drawItem(i, PAPER)).join(''); } catch (e) { if (!dragging) console.warn('가구 배치', r.name, e.message); }
+    for (const r of f.rooms) try { if (r.type === 'stairs') { const dn = f.index > 0; q += drawStairs(r, f, PAPER, { down: dn, height: (dn ? d.floors[f.index - 1] : f).height }).svg; } else if (r.type === 'lift') q += drawLift(r, f, PAPER); else if (S.opts.furniture) q += furnish(r, f, project).items.map(i => drawItem(i, PAPER)).join(''); } catch (e) { if (!dragging) console.warn('가구 배치', r.name, e.message); }
     fCache = { key, svg: q }; }
   s += `<g transform="scale(50)" class="furn" opacity=".72">${fCache.svg}</g>`;
   // 벽
@@ -101,6 +101,8 @@ export function drawOverlay(d, S, view, coarse) {
     s += lab(w.a, a) + lab(a, b) + lab(b, w.b); }
   if (S.sel?.kind === 'wall') { const k = S.sel, h = k.dir === 'h', P = (p, v) => h ? [p, v] : [v, p]; s += L(...P(k.a, k.at), ...P(k.b, k.at), `stroke="${blue}" stroke-width="${N(6 * u)}" stroke-linecap="round"`);
     for (const e of k.near || []) { const c = e.lo + (e.hi - e.lo) * .74, m = (k.at + e.at) / 2; if (Math.abs(k.at - e.at) / u > 44) s += L(...P(c, k.at), ...P(c, e.at), `stroke="${blue}" stroke-width="${N(u)}"`) + tag(...P(c, m), num(Math.abs(k.at - e.at))); } }
+  if (S.trace?.pts.length) { const q = S.trace.pts, pink = 'var(--bad)'; if (q[1]) s += L(...q[0], ...q[1], `stroke="${pink}" stroke-width="${N(2.5 * u)}"`); // 밑그림 크기 맞추는 두 점
+    for (const [x, y] of q) s += `<circle cx="${N(x)}" cy="${N(y)}" r="${N(9 * u)}" fill="none" stroke="${pink}" stroke-width="${N(2.5 * u)}"/>` + L(x - 4 * u, y, x + 4 * u, y, `stroke="${pink}" stroke-width="${N(1.5 * u)}"`) + L(x, y - 4 * u, x, y + 4 * u, `stroke="${pink}" stroke-width="${N(1.5 * u)}"`); }
   if (S.ghost) { const q = S.ghost; if (q.kind === 'room') s += R(q.x, q.y, q.w, q.h, `fill="${q.bad ? 'var(--badbg)' : 'var(--bluebg)'}" fill-opacity=".75" stroke="${q.bad ? 'var(--bad)' : blue}" stroke-width="${N(2 * u)}" stroke-dasharray="${N(6 * u)}"`) + tag(q.x + q.w / 2, q.y + q.h / 2, q.label);
     else { const h = q.w.dir === 'h'; s += h ? R(q.c - q.width / 2, q.w.at - q.w.thick / 2, q.width, q.w.thick, `fill="${blue}"`) : R(q.w.at - q.w.thick / 2, q.c - q.width / 2, q.w.thick, q.width, `fill="${blue}"`); } }
   return s;

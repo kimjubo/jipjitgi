@@ -82,7 +82,7 @@ export function envelopeItems(m, add) {
 }
 
 // 방별 전기 기준 [콘센트(2구), 스위치, 등, LAN/TV] — 배치 도면이 나오기 전 추정
-const EL = { living: [5, 2, 6, 2], kitchen: [6, 1, 4, 0], bed: [4, 1, 1, 1], master: [4, 2, 2, 1], bath: [1, 1, 2, 0], entry: [1, 1, 1, 0], hall: [1, 2, 2, 0], dress: [1, 1, 1, 0], utility: [3, 1, 1, 0], study: [4, 1, 1, 1], stairs: [1, 2, 2, 0], storage: [1, 1, 1, 0], boiler: [2, 1, 1, 0], etc: [2, 1, 1, 0] };
+const EL = { living: [5, 2, 6, 2], kitchen: [6, 1, 4, 0], bed: [4, 1, 1, 1], master: [4, 2, 2, 1], bath: [1, 1, 2, 0], entry: [1, 1, 1, 0], hall: [1, 2, 2, 0], dress: [1, 1, 1, 0], utility: [3, 1, 1, 0], study: [4, 1, 1, 1], stairs: [1, 2, 2, 0], lift: [0, 0, 0, 0], storage: [1, 1, 1, 0], boiler: [2, 1, 1, 0], etc: [2, 1, 1, 0] };
 export function mepItems(m, add) {
   const S = 'mep', G = '전기', W = '전기자재상', cnt = i => sum(m.rooms, r => (EL[r.type] || EL.etc)[i]), out = cnt(0) + 2, sw = cnt(1), li = cnt(2), lan = cnt(3), pts = out + sw + li, heat = m.fin.heating || '';
   const elec = /전기보일러|전기/.test(heat), hp = /히트펌프|지열/.test(heat), oil = /기름|등유/.test(heat), gas = !elec && !hp && !oil, circ = Math.ceil(out / 8) + Math.ceil(li / 12) + 4 + (elec || hp ? 1 : 0);
@@ -99,7 +99,7 @@ export function mepItems(m, add) {
   add('el-light', S, G, 'LED 조명', '매입등·방등 KS/KC', '개', li, { price: 34000, labor: 16000, where: '온라인', lead: 4, tip: '거실·침실은 전구색(3000K), 주방은 주백색(4000K).', f: '방 종류별 기준 합계' });
   add('el-lan', S, G, '통신선·단자', 'CAT6 305m, 단자·허브함 포함', 'm', lan * 20 + 30, { waste: 5, per: 305, ou: '롤', price: 145000, labor: 900, where: W, lead: 3, f: `단자 ${lan}곳×20m+인입 30m` });
   add('el-lanout', S, G, 'LAN·TV 수구', 'CAT6', '개', lan, { price: 9500, labor: 12000, where: W, lead: 3 });
-  add('el-smoke', S, G, '단독경보형 감지기', '연기식, 10년 배터리', '개', m.rooms.filter(r => !['bath', 'dress', 'storage', 'void'].includes(r.type)).length, { price: 12500, labor: 5000, where: '온라인', lead: 3, tip: '신축 주택은 소화기와 감지기 설치가 의무. 방마다 하나씩.', f: '욕실·드레스룸·창고 뺀 방마다 1개' });
+  add('el-smoke', S, G, '단독경보형 감지기', '연기식, 10년 배터리', '개', m.rooms.filter(r => !['bath', 'dress', 'storage', 'void', 'lift'].includes(r.type)).length, { price: 12500, labor: 5000, where: '온라인', lead: 3, tip: '신축 주택은 소화기와 감지기 설치가 의무. 방마다 하나씩.', f: '욕실·드레스룸·창고 뺀 방마다 1개' });
   add('el-ground', S, G, '접지 공사', '접지봉 1.8m, GV 16SQ', '식', 1, { price: 95000, labor: 180000, where: W, lead: 2, tip: '기초 되메우기 전에 묻어.' });
   add('el-service', S, G, '한전 인입·계량기함', '계약전력 ' + (elec || hp ? '10' : '5') + 'kW 가정, 불입금·검사 별도 확인', '식', 1, { price: elec || hp ? 1100000 : 650000, labor: 550000, where: '전기공사업체', lead: 21, tip: '면허업체만 가능. 전봇대가 멀면 비용이 크게 뛴다.' });
   add('el-ac', S, G, '에어컨 매립배관', '동관 6.35/9.52+드레인', '곳', m.by('living', 'bed', 'master', 'study').length, { price: 135000, labor: 130000, where: '온라인', lead: 4, tip: '석고보드 치기 전에. 배수관 기울기 확인.', f: '거실·침실마다 1곳' });
@@ -148,7 +148,7 @@ export function interiorItems(m, add) {
   add('dw-joint', S, D, '조인트 테이프·퍼티', '메쉬테이프+핸디코트', '㎡', wallF + m.ceil, { per: 30, ou: '통(25kg)', price: 21000, labor: 3500, where: W, lead: 1, f: `벽 ${num(wallF)}+천장 ${num(m.ceil)}㎡` });
   add('dw-bond', S, D, '목공용 본드·우레탄본드', '작업용', '㎡', m.gross, { per: 25, ou: '통', price: 14000, where: '철물점', lead: 1, f: `연면적 ${num(m.gross)}㎡÷25㎡` });
   if (m.brick) add('dw-plaster', S, D, '벽 미장 몰탈', '레미탈 40kg, 15mm', '포', Math.max(0, wallF - extFace) * 0.75, { waste: 5, price: 6300, labor: 14000, where: W, lead: 2, f: `내벽면 ${num(Math.max(0, wallF - extFace))}㎡×0.75포/㎡` });
-  const F = '바닥 온돌층', hf = m.ceil, mortar = hf * 0.05, up = m.heavy ? sum(m.rooms.filter(r => r.fi > 0 && r.type !== 'stairs'), r => r.net) : 0, light = up * 0.04; // 1층은 단열재 위에 바로 방통, 뼈대집 윗층은 무게 때문에 안 넣음(도면 층 구성과 같음)
+  const F = '바닥 온돌층', hf = m.ceil, mortar = hf * 0.05, up = m.heavy ? sum(m.rooms.filter(r => r.fi > 0 && !['stairs', 'lift'].includes(r.type)), r => r.net) : 0, light = up * 0.04; // 1층은 단열재 위에 바로 방통, 뼈대집 윗층은 무게 때문에 안 넣음(도면 층 구성과 같음)
   add('fl-light', S, F, '기포 콘크리트', '0.5품, 두께 4cm', '㎥', light, { waste: 5, price: 72000, labor: 95000, where: '방통업체', lead: 7, tip: '단열재 위를 평평하게 하고 배관을 받치는 가벼운 층.', f: `윗층 바닥 ${num(up)}㎡×0.04m` });
   add('fl-mortar', S, F, '방통 몰탈', '바닥용 몰탈, 두께 5cm', '㎥', mortar, { waste: 3, price: 135000, labor: 130000, where: '방통업체', lead: 7, tip: '방통=난방관 위에 몰탈 부어 방바닥 만드는 일. 3일은 밟지 말고 3주는 마루 깔지 마.', f: `바닥 ${num(hf)}㎡×0.05m, 1㎥당 자재비` });
   if (m.upper.length) add('fl-noise', S, F, '윗층 완충재', 'EVA/EPP 30T', '㎡', m.upperArea, { waste: 5, price: 9800, labor: 2500, where: '단열재상', lead: 5, f: `윗층 바닥 ${num(m.upperArea)}㎡` });

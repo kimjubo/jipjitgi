@@ -1,9 +1,11 @@
-// 첫 화면: 내 집 → 핵심 숫자 → 지금 할 일 → 여정 → 직접 짓기 현실.
+// 첫 화면: 어떤 집이 필요해?(안 만들기) → 내 집 → 핵심 숫자 → 지금 할 일 → 여정 → 직접 짓기 현실.
 import { h, icon, btn, badge, note, fmt } from '../core/ui.js';
 import { loadEngines, snapshot, reality, ym } from '../start/status.js';
 import { heroImage, elevationSVG } from '../start/hero.js';
 import { openWizard } from '../start/wizard.js';
+import { needBox } from '../start/need.js';
 import { beds, baths } from '../start/advise.js';
+import { upOrder } from '../data/second-floor.js';
 const fill = (el, ...kids) => el.replaceChildren(...kids.filter(Boolean)); // replaceChildren 은 false 를 글자로 찍는다
 const about = w => fmt.man(Math.round(w / 1e6) * 1e6);
 const SELF = [['땅 조사', '서류 떼기, 이웃과 길 확인'], ['평면과 마감 고르기', '이 앱에서 그리고 비교'], ['견적 비교와 자재 구매', '품목마다 세 곳 물어보기'], ['현장 기록', '덮기 전 사진, 자재 도착 확인'], ['손으로 하는 마감', '페인트, 도배, 데크, 나무 심기'], ['세금과 등기', '취득세, 소유권 보존등기']];
@@ -11,16 +13,16 @@ const PRO = [['설계도서', '건축사', '건축법 제23조'], ['현장관리
 
 export async function mount(root, { store, go }) {
   let M = {}, snap = null, alive = true, heroKey = '', heroTok = 0, closeWiz = null, timer = 0;
-  const stage = h('div.s-stage'), title = h('div.s-title'), figs = h('dl.s-figs'), hero = h('header.s-hero', title, stage, figs), todo = h('section.s-todo'), trip = h('section.s-trip'), real = h('section.s-real');
-  root.append(hero, h('div.s-in', todo, trip, real));
+  const stage = h('div.s-stage'), need = needBox({ store, go }), title = h('div.s-title'), figs = h('dl.s-figs'), hero = h('header.s-hero', title, stage, figs), todo = h('section.s-todo'), trip = h('section.s-trip'), up = h('div.s-up'), real = h('section.s-real');
+  const mine = !store.project.meta.sample; root.append(...(mine ? [hero, need.el] : [need.el, hero]), h('div.s-in', todo, trip, up, real)); need.el.classList.toggle('mine', mine); // 이미 그린 집이 있으면 내 집이 먼저
   const wizard = () => { closeWiz = openWizard({ host: root, store, M, snap }); };
 
   /* ---------- 집 ---------- */
   function drawTitle() {
     const p = store.project, d = store.derived, n = d.floors.filter(f => f.rooms.length).length;
     fill(title, h('h1', p.meta.name), h('p', n ? `${n}층 집. 침실 ${beds(d)}, 욕실 ${baths(d)}, 마당까지 ${fmt.m2(d.areas.site, 0)}.` : '아직 방이 없어. 견본으로 시작해.'),
-      h('div.s-act', btn(p.meta.sample ? '내 집으로 시작하기' : '조건 다시 넣기', wizard, { kind: 'primary', disabled: !snap }), btn('3D로 둘러보기', () => go('model'), { icon: 'cube' })),
-      p.meta.sample && h('p.s-sample', '지금 보이는 건 예시 집이야. 다섯 가지만 답하면 네 조건으로 바뀌어.'));
+      h('div.s-act', p.meta.sample ? null : btn('평면 고치기', () => go('plan'), { icon: 'plan', kind: 'primary' }), btn('땅과 예산 넣기', wizard, { icon: 'site', disabled: !snap }), btn('3D로 둘러보기', () => go('model'), { icon: 'cube' })),
+      p.meta.sample && h('p.s-sample', '지금 보이는 건 예시 집이야. 위에서 안을 고르면 네 집으로 바뀌어.'));
   }
   async function drawHero() {
     const p = store.project, d = store.derived, key = JSON.stringify([p.house, p.site]); if (key === heroKey) return; heroKey = key; const tok = ++heroTok;
@@ -51,7 +53,12 @@ export async function mount(root, { store, go }) {
   function drawTrip() {
     const { steps, now } = snap.journey, cur = steps[now];
     trip.replaceChildren(h('h2', now === 5 && cur.done ? '다 왔어. 집 완성' : `지금은 ${cur.name} 단계`), h('ol', steps.map((s, i) => h('li' + (s.done ? '.done' : '') + (i === now ? '.now' : ''), { 'aria-current': i === now ? 'step' : null },
-      h('button', { type: 'button', onclick: () => go(s.view) }, h('i.mark', i === now ? icon('home', 20) : s.done ? icon('check', 16) : null), h('b', s.name), h('span', s.text))))));
+      h('button', { type: 'button', onclick: () => go(s.view) }, h('i.mark', i === now ? icon('home', 20) : s.done ? icon('check', 16) : null), h('b', s.name), h('span', s.text)))))); upLine();
+  }
+  /** 위층 올리기와 짓는 순서로 가는 길 */
+  function upLine() {
+    const n = store.derived.floors.length, order = () => { store.setExt('build', o => { o.stage = 'frame'; }, { stage: '', steps: {}, insp: {}, clash: {} }); go('build'); };
+    fill(up, h('p', n > 1 ? `${n}층집이야. 위층 바닥, 임시 계단, 벽을 어떤 순서로 짓는지 매뉴얼에 있어.` : '2층이 필요하면 평면 설계에서 2층 올리기를 눌러. 계단 자리와 위층 방까지 안을 보여 줘.'), h('div.row', n < 2 ? btn('2층 올리러 가기', () => go('plan'), { icon: 'plan' }) : null, btn(upOrder(store.project.house.system, n).title, order, { icon: 'hammer' })));
   }
 
   /* ---------- 현실 ---------- */
@@ -68,13 +75,8 @@ export async function mount(root, { store, go }) {
 
   function draw() { snap = snapshot(M, store.project, store.derived); drawTitle(); drawFigs(); drawTodo(); drawTrip(); drawReal(); drawHero(); }
   drawTitle(); drawFigs(); drawHero();
-  /** 안벽에도 합판을 대는 견본이면 구조 가정값도 같이 켠다(평면 화면 견본 창과 같은 규칙). 안 켜면 고르자마자 구조 위반이 뜬다 */
-  function matchShear() {
-    const H = store.project.house, rooms = fs => JSON.stringify(fs.map(f => f.rooms.map(r => [r.x, r.y, r.w, r.h]))), t = (M.templates?.TEMPLATES || []).find(t => rooms(t.house.floors) === rooms(H.floors)), on = !!t?.innerShear;
-    if (on !== !!store.ext('engineering').st?.innerShear) store.setExt('engineering', o => { (o.st ||= {}).innerShear = on; });
-  }
-  const un = store.subscribe((_, why) => { clearTimeout(timer); if (why === '시작 도우미') setTimeout(matchShear, 0); timer = setTimeout(() => { if (alive && snap) draw(); }, 30); });
+  const un = store.subscribe(() => { clearTimeout(timer); timer = setTimeout(() => { if (alive && snap) draw(); }, 30); });
   let lastW = 0; const ro = new ResizeObserver(() => { const w = stage.clientWidth; if (lastW && Math.abs(w - lastW) > 80) { heroKey = ''; clearTimeout(ro.t); ro.t = setTimeout(() => alive && drawHero(), 250); lastW = w; } lastW ||= w; }); ro.observe(stage);
   loadEngines().then(m => { if (!alive) return; M = m; draw(); }).catch(e => console.error(e));
-  return () => { alive = false; clearTimeout(timer); ro.disconnect(); un(); closeWiz?.(); };
+  return () => { alive = false; clearTimeout(timer); ro.disconnect(); un(); need.stop(); closeWiz?.(); };
 }

@@ -1,6 +1,7 @@
 // 직영 단독주택 작업 목록. 기간은 2~4명 한 팀을 가정한 기준값이라 업체와 확인이 필요하다(화면에서 수정 가능).
 // 필드: cal(work|office|cure) rain/cold(날씨 민감) concrete(겨울 회피 대상) hold(멈춤점) check(확인 항목) basis(기간 근거)
 const up = (q, rate, base = 0) => Math.max(1, Math.ceil(base + q / rate));
+import { liftOf } from './lift.js';
 const RURAL = /관리지역|농림|자연환경/;
 
 /** 신고/허가 간이 판정(건축법 제14조). 정밀 판정은 rules.js permitPath */
@@ -15,7 +16,7 @@ export function buildTasks(project, d, opts = {}) {
   const wins = d.floors.reduce((s, f) => s + f.walls.reduce((k, w) => k + w.openings.filter(o => o.kind === 'window' || (o.kind === 'door' && w.ext)).length, 0), 0);
   const baths = d.floors.reduce((s, f) => s + f.rooms.filter(r => r.type === 'bath').length, 0), septic = !/공공|하수관|하수도/.test(S.sewer), well = /지하수|관정/.test(S.water);
   const permit = opts.permitType || permitGuess(project, d), farm = S.landCategory && S.landCategory !== '대', E1 = q.extWallNet, clad = H.finishes.ext || '';
-  const cladRate = /벽돌|석재|타일/.test(clad) ? 12 : 22, stucco = /스타코|스터코|미장/.test(clad), top = F, L = [];
+  const cladRate = /벽돌|석재|타일/.test(clad) ? 12 : 22, stucco = /스타코|스터코|미장/.test(clad), top = F, lift = liftOf(d), L = [];
   const add = (stage, id, name, who, days, deps, x = {}) => L.push({ id, stage, name, who, days, deps: deps.filter(Boolean), cal: 'work', tip: '', ...x });
   const n1 = v => v.toLocaleString('ko-KR', { maximumFractionDigits: 0 });
 
@@ -25,8 +26,10 @@ export function buildTasks(project, d, opts = {}) {
   add('prep','p_soil','땅 단단한지 확인(지내력 조사)','지반조사 업체',5,['p_survey'],{ rain:1, tip:'논이나 메운 땅이면 꼭 해. 기초 방식이 바뀔 수 있어' });
   add('prep','p_plan','평면 확정','건축주',up(G,20,10),['p_land'],{ tip:'가구를 놓아 보고 정해. 착공 뒤 바꾸면 돈이 몇 배로 들어', basis:`10일 + 연면적 ${n1(G)}㎡ ÷ 20㎡/일` });
   add('prep','p_arch','건축사 계약·설계도서 작성','건축사',up(G,15,15),['p_plan','p_survey'],{ cal:'office', tip:'이 앱 도면을 들고 가면 회의가 짧아져. 도장은 건축사가 찍어', basis:`15일 + ${n1(G)}㎡ ÷ 15㎡/일` });
-  add('prep','p_struct','구조 확인·단열 계산','구조 전문가',rc || brick ? 10 : 7,['p_plan','p_soil'],{ cal:'office', tip:'구조안전확인서는 자격자 몫이야. 직접 못 써' });
+  add('prep','p_struct','구조 확인·단열 계산','구조 전문가',(rc || brick ? 10 : 7) + 4 * Math.max(0, F - 2),['p_plan','p_soil'],{ cal:'office', tip:'구조안전확인서는 자격자 몫이야. 직접 못 써' });
   add('prep','p_quote','업체 3곳 견적·계약','건축주',14,['p_arch'],{ tip:'같은 물량표로 받아야 비교가 돼. 선금은 적게, 공정마다 나눠 줘' });
+
+  if (lift) add('prep','p_lift','엘리베이터 고르기·승강로 도면 받기','승강기 업체',10,['p_plan'],{ cal:'office', tip:'피트 깊이, 승강로 안쪽 크기, 전기 방식을 도면으로 받아. 이게 없으면 기초를 못 파', basis:'추정. 업체 확인 필요' });
 
   // 인허가
   const wait = permit === '건축신고' ? (farm ? 20 : 5) : 14;
@@ -48,7 +51,8 @@ export function buildTasks(project, d, opts = {}) {
   // 기초
   add('foundation','f_pipe','바닥 밑 배관 묻기','설비업체',up(baths,3,1),['s_base'],{ rain:1, tip:'변기와 배수구 자리를 도면과 줄자로 맞춰. 굳으면 못 옮겨' });
   add('foundation','f_insul','방습 비닐·기초판 밑 단열재','기초팀',1,['f_pipe'],{ rain:1, tip:'비닐은 넉넉히 겹쳐서 테이프로 막아. 단열재 사이 틈도 메워' });
-  add('foundation','f_rebar','거푸집·철근 배근','철근팀',up(q.slabArea,35,1),['f_insul'],{ rain:1, tip:'철근은 바닥에서 떠 있어야 해. 받침(스페이서)을 넉넉히 깔아', basis:`1일 + ${n1(q.slabArea)}㎡ ÷ 35㎡/일` });
+  if (lift) add('foundation','f_lift','엘리베이터 피트 만들기·방수','기초팀',4,['f_pipe','p_lift'],{ rain:1, cold:1, concrete:1, tip:'업체 도면의 깊이와 크기를 다시 재. 물이 스며들면 기계가 녹슬어', basis:'추정 4일' });
+  add('foundation','f_rebar','거푸집·철근 배근','철근팀',up(q.slabArea,35,1),['f_insul', lift && 'f_lift'],{ rain:1, tip:'철근은 바닥에서 떠 있어야 해. 받침(스페이서)을 넉넉히 깔아', basis:`1일 + ${n1(q.slabArea)}㎡ ÷ 35㎡/일` });
   add('foundation','f_check','기초 철근 검측','감리·건축주',1,['f_rebar'],{ hold:true, tip:'감리에게 이틀 전에 알려. 통과 전엔 레미콘을 부르지 마', check:['철근 굵기와 간격이 도면과 같다','철근 밑 받침이 서 있고 흙에 안 닿는다','모서리와 이음 겹침 길이가 도면대로다','배관 자리와 앵커볼트 자리를 쟀다','사진을 줄자와 같이 찍었다'] });
   add('foundation','f_pour','기초 콘크리트 붓기','펌프카·타설팀',1,['f_check'],{ rain:1, cold:1, concrete:1, tip:'레미콘 송장의 강도를 도면과 비교해. 현장에서 물 타면 돌려보내' });
   add('foundation','f_cure','기초 굳히기(양생)','건축주',7,['f_pour'],{ cal:'cure', cure:1, tip:'마르지 않게 물 뿌리고 덮어. 추우면 보온덮개로 5℃ 넘게 지켜', basis:'20℃에서 7일 기준값. 기온이 낮으면 적산온도로 늘림' });
@@ -64,7 +68,8 @@ export function buildTasks(project, d, opts = {}) {
       if (i === 1) { add('frame','fr_scaf','비계(작업 발판) 설치','비계팀',F + 1,[prev],{ rain:1, tip:'발판과 난간이 다 있어야 올라가. 추락이 제일 큰 사고야' }); }
     }
     add('roof','rf_truss','서까래 올리기','골조팀',up(d.q.roofArea,45,2),[prev,'fr_scaf'],{ rain:1, tip:'허리케인 타이(바람에 안 날리게 잡는 철물)를 서까래마다 박아' });
-    add('frame','fr_check','골조·철물 검측','감리·건축주',1,['rf_truss'],{ hold:true, tip:'덮기 전 마지막 기회야. 사진으로 다 남겨', check:['벽 수직과 바닥 수평을 쟀다','창문 위 보(헤더) 크기가 도면대로다','기초 연결 철물과 허리케인 타이가 다 있다','못 간격이 도면대로다','젖은 나무를 말렸다'] });
+    if (lift) add('frame','fr_lift','승강로 철골 틀 세우기','철골팀',F + 2,[prev,'fr_scaf','p_lift'],{ rain:1, tip:'기초에서 꼭대기까지 수직이 맞아야 해. 나무 벽에 기대지 마', basis:`2일 + ${F}개 층` });
+    add('frame','fr_check','골조·철물 검측','감리·건축주',1,['rf_truss', lift && 'fr_lift'],{ hold:true, tip:'덮기 전 마지막 기회야. 사진으로 다 남겨', check:['벽 수직과 바닥 수평을 쟀다','창문 위 보(헤더) 크기가 도면대로다','기초 연결 철물과 허리케인 타이가 다 있다','못 간격이 도면대로다','젖은 나무를 말렸다'] });
     add('roof','rf_sheath','지붕 합판·방수시트','지붕팀',up(d.q.roofArea,80,1),['fr_check'],{ rain:1, tip:'아래에서 위로 겹쳐 붙여. 비가 새면 여기부터 의심해' });
     add('insul','i_wrap','외벽 합판·투습방수지','골조팀',up(E1,80,1),['fr_check'],{ rain:1, tip:'습기는 나가고 비는 막는 천이야. 찢어진 곳은 테이프로 바로 막아' });
   } else {
@@ -116,20 +121,26 @@ export function buildTasks(project, d, opts = {}) {
   if (light && !stucco) add('exterior','e_batten','외벽 바람길(통기층) 쫄대','외장팀',up(E1,90,1),['i_ext'],{ rain:1, tip:'위아래가 뚫려 있어야 바람이 지나가. 벌레망도 같이 달아' });
   add('exterior','e_clad',`외장 시공${clad ? `(${clad})` : ''}`,'외장팀',up(E1,cladRate,2),[light && !stucco ? 'e_batten' : 'i_ext'],{ rain:1, cold: /벽돌|석재|타일/.test(clad) || stucco ? 1 : 0, tip:'땅에서 조금 띄워 시작해. 젖은 흙에 닿으면 썩거나 얼룩져', basis:`2일 + ${n1(E1)}㎡ ÷ ${cladRate}㎡/일` });
   add('exterior','e_seal','실리콘·빗물관·바깥 등','외장팀',2,['e_clad','rf_gutter'],{ rain:1, cold:1, tip:'비 온 다음 날은 실리콘이 안 붙어. 하루 말리고 해' });
-  add('exterior','e_unscaf','비계 해체','비계팀',1,['e_seal'],{ rain:1, tip:'떼기 전에 높은 곳을 다 훑어봐. 다시 세우면 돈이 또 들어' });
+  add('exterior','e_unscaf','비계 해체','비계팀',Math.ceil(F / 2),['e_seal'],{ rain:1, tip:'떼기 전에 높은 곳을 다 훑어봐. 다시 세우면 돈이 또 들어' });
 
   // 내장·방수
   add('interior','n_gyp','석고보드 치기','목공팀',up(q.intWallFace + q.ceiling,70,1),['i_check'],{ tip:'선반이나 TV 걸 자리엔 안에 합판을 먼저 대', basis:`1일 + ${n1(q.intWallFace + q.ceiling)}㎡ ÷ 70㎡/일` });
-  if (F > 1) add('interior','n_stair','실내 계단·난간','목공팀',4,['n_gyp'],{ tip:'단 높이가 하나라도 다르면 걸려 넘어져. 전부 재' });
+  if (F > 1) add('interior','n_stair','실내 계단·난간','목공팀',2 + 2 * (F - 1),['n_gyp'],{ tip:'단 높이가 하나라도 다르면 걸려 넘어져. 전부 재' });
   add('interior','n_heat','바닥 난방 배관','설비업체',up(q.floorFinish,60,1),['n_gyp','m_press'],{ tip:'방마다 배관 사진을 찍어. 나중에 바닥에 못 박을 때 봐' });
   add('interior','n_heatchk','난방 배관 수압 시험','설비업체',1,['n_heat'],{ hold:true, tip:'압력을 건 채로 바닥 미장을 해. 새면 바늘이 바로 떨어져', check:['압력 바늘이 그대로다','배관 간격을 쟀다','방마다 사진을 찍었다'] });
-  add('interior','n_mortar','바닥 미장(방통)','미장팀',F > 1 ? 2 : 1,['n_heatchk'],{ cold:1, tip:'창문을 닫고 바람을 막아. 급히 마르면 금이 가' });
+  add('interior','n_mortar','바닥 미장(방통)','미장팀',F,['n_heatchk'],{ cold:1, tip:'창문을 닫고 바람을 막아. 급히 마르면 금이 가' });
   add('interior','n_mcure','바닥 굳히기','건축주',7,['n_mortar'],{ cal:'cure', cure:'indoor', tip:'일주일은 무거운 걸 올리지 마. 보일러도 아직 세게 틀지 마', basis:'기준값 7일' });
   add('interior','n_dry','바닥 말리기','건축주',14,['n_mcure'],{ cal:'cure', cure:'indoor', tip:'마루는 바닥이 말라야 깔아. 수분계로 재서 업체 기준을 확인해', basis:'방통 뒤 약 3주 기준값. 수분계로 확정' });
   add('interior','n_wp','욕실·다용도실 방수','방수팀',up(q.wetFloor,10,1),['n_gyp','m_press'],{ cold:1, tip:'벽과 바닥이 만나는 모서리를 먼저. 샤워 자리는 벽도 높게 칠해' });
   add('interior','n_wpdry','방수층 말리기','건축주',2,['n_wp'],{ cal:'cure', tip:'제품 설명서에 적힌 시간을 지켜', basis:'기준값. 제품 설명서 우선' });
   add('interior','n_flood','욕실 물 채우기 시험','건축주·방수팀',2,['n_wpdry'],{ cal:'cure', hold:true, tip:'48시간 채워 둬. 타일 붙인 뒤 새면 전부 뜯어야 해', check:['배수구를 막고 물을 채웠다','시작 높이를 벽에 표시했다','48시간 뒤 높이가 거의 그대로다','아래층과 옆방 벽이 말라 있다'], basis:'기준값 48시간' });
   add('interior','n_wood','문틀·몰딩·붙박이 바탕','목공팀',up(G,40,2),['n_gyp','n_mcure', F > 1 && 'n_stair'],{ tip:'문틀 밑은 마루 두께만큼 띄워' });
+
+  if (lift) {
+    add('interior','n_liftmake','엘리베이터 제작','승강기 업체',45,['p_lift','f_check'],{ cal:'cure', tip:'주문서에 정격하중, 층수, 문 방향이 맞는지 봐', basis:'추정 45일. 업체 확인 필요' });
+    add('interior','n_liftchk','승강로 크기·수직 재기','승강기 업체',1,[frameDone,'w_check'],{ hold:true, tip:'설치 전에 재야 고칠 수 있어', check:['승강로 안쪽 크기가 도면과 같다','층마다 문 구멍이 한 줄이다','피트에 물이 없다'] });
+    add('interior','n_lift','엘리베이터 설치','승강기 업체',5 + 2 * F,['n_liftmake','n_liftchk','m_elec'],{ tip:'승강로에 다른 사람이 들어가지 않게 층마다 막아', basis:`5일 + 층마다 2일. 추정` });
+  }
 
   // 마감
   add('finish','x_tile','타일 붙이기','타일팀',up(q.wetFloor + q.wetWall,14,1),['n_flood','n_mcure'],{ cold:1, tip:'바닥에 물을 부어 배수구로 가는지 봐', basis:`1일 + ${n1(q.wetFloor + q.wetWall)}㎡ ÷ 14㎡/일` });
@@ -153,9 +164,11 @@ export function buildTasks(project, d, opts = {}) {
   add('civil','v_pave','마당·주차장 포장','토목업체',up(Math.min(150, Math.max(0, d.areas.site - d.areas.building)),50,2),['v_sewer','v_drain', well ? 'v_waterq' : 'v_water', septic && 'v_septchk'],{ rain:1, cold:1, concrete:1, tip:'주차 칸 크기를 줄자로 재. 사용승인 때 확인해' });
   add('civil','v_fence','담장·대문·나무 심기','조경업체',4,['v_pave'],{ rain:1, tip:'경계 말뚝 안쪽으로. 돈이 모자라면 입주 뒤로 미뤄도 돼' });
 
+  if (lift) add('approval','z_lift','엘리베이터 설치신고·설치검사','승강기 업체·검사기관',10,['n_lift','v_elec'],{ cal:'office', hold:true, tip:'합격 전에는 사람도 짐도 태우지 마. 합격한 날 책임보험을 들어', check:['설치신고 접수증을 받았다','설치검사 합격증을 받았다','책임보험에 들었다'], basis:'승강기 안전관리법 제27조·제28조. 설치 끝난 뒤 10일 안에 신고. 검사 날짜는 확인 필요' });
+
   // 사용승인
   add('approval','z_addr','건물번호(도로명주소) 신청','건축주',14,['e_unscaf'],{ cal:'office', tip:'번호판을 붙인 사진이 사용승인 때 필요해', basis:'기준값 14일. 시군구청 확인 필요' });
-  add('approval','z_docs','준공도면·사진·서류 묶기','건축사·건축주',5,['x_clean','v_elec','v_pave', septic && 'v_septchk','z_addr'],{ cal:'office', tip:'바뀐 곳이 있으면 도면부터 고쳐. 다르면 승인이 안 나' });
+  add('approval','z_docs','준공도면·사진·서류 묶기','건축사·건축주',5,['x_clean','v_elec','v_pave', septic && 'v_septchk','z_addr', lift && 'z_lift'],{ cal:'office', tip:'바뀐 곳이 있으면 도면부터 고쳐. 다르면 승인이 안 나' });
   add('approval','z_apply','사용승인 신청·현장검사','시군구청',7,['z_docs'],{ cal:'office', hold:true, tip:'승인 전에 짐 넣고 살면 불법이야', check:['도면과 집이 같다','주차 칸과 경계가 도면대로다','정화조, 전기, 가스 검사 결과가 있다','단열재 납품 서류가 있다','사용승인서를 받았다'], basis:'건축법 제22조: 신청받고 7일 안에 현장검사' });
   add('approval','z_tax','취득세 신고·납부','건축주',2,['z_apply'],{ cal:'office', tip:'취득일부터 60일이 끝이야. 공사비 영수증을 다 모아 가', basis:'지방세법 제20조: 취득일부터 60일' });
   add('approval','z_reg','소유권 보존등기','건축주·법무사',5,['z_tax'],{ cal:'office', tip:'집이 처음으로 네 이름이 되는 날이야. 직접 해도 돼' });

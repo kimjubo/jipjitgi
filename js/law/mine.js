@@ -1,4 +1,5 @@
 // checkRules가 다루지 않는 조문을 지금 프로젝트 숫자에 대입한다. id → {status, text}
+import { hasLift } from '../engine/lift.js';
 const n = (v, d = 1) => Number(v).toLocaleString('ko-KR', { maximumFractionDigits: d });
 const FARM = ['전', '답', '과수원'];
 const r = (status, text) => ({ status, text });
@@ -48,5 +49,13 @@ export const MINE = {
   'tax-11': () => r('info', '예산 화면에서 취득세를 따로 잡아 둬. 자재 영수증과 인건비 이체 기록을 모아.'),
   'tax-20': () => r('info', '사용승인 받은 날을 공정표에 적고 60일 뒤 날짜에 알림을 걸어.'),
   'reg-65': () => r('info', '건축물대장에 내 이름, 주소, 면적이 맞는지 먼저 봐. 틀리면 등기 전에 고쳐.'),
-  'act-80': () => null
+  'act-80': () => null,
+  'dec-34': (p, d) => r('info', d.areas.floors > 1 ? `${d.areas.floors}층. 제일 먼 방에서 계단까지 걷는 길이 30m 안인지 봐. 한 집 크기면 거의 다 맞아.` : '단층이라 문으로 바로 나가면 돼.'),
+  'dec-35': (p, d) => d.areas.floors < 5 ? r('ok', `${d.areas.floors}층이라 해당 없어. 5층부터야.`) : null,
+  'dec-56': (p, d) => r('ok', `${d.areas.floors}층 한 가족용 단독주택이라 해당 없어. 다가구로 바꾸면 다시 봐.`),
+  'act-64': (p, d) => r('ok', `${d.areas.floors}층 ${n(d.areas.gross)}㎡라 의무가 아니야.`), 'dec-89': () => r('ok', '6층짜리 건물 이야기라 해당 없어.'),
+  'dec-91-3': (p, d) => r('ok', `${d.areas.floors}층이라 보통 의무는 아니야. 1층을 비워 기둥으로 띄우면 다시 봐.`),
+  'nld-71': (p, d) => r('info', `${p.site.zone}, ${d.areas.floors}층. 3층부터는 법규 판정에 층수를 따로 보여 줄게.`),
+  ...Object.fromEntries(['lift-27', 'lift-28', 'lift-29', 'lift-30', 'lift-31', 'lift-32', 'lift-82'].map(id => [id, p => hasLift(p) ? null : r('ok', '엘리베이터가 없어서 해당 없어.')])),
+  'taxd-28': (p, d) => hasLift(p) || d.areas.gross > 331 || d.areas.site > 662 ? null : r('ok', `연면적 ${n(d.areas.gross)}㎡, 대지 ${n(d.areas.site)}㎡, 엘리베이터 ${hasLift(p) ? '있음' : '없음'}. 걸리는 크기가 아니야.`)
 };

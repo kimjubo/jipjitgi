@@ -1,14 +1,17 @@
 // 월별 돈 탭: 공정표 날짜대로 매달 필요한 현금
 import { h, note, fmt } from '../core/ui.js';
-import { cashFlow, monthName, PAY } from './cash.js';
+import { monthName, PAY } from './cash.js';
+import { fundPlan } from './draw.js';
+import { loanInit } from './loan.js';
 import { moneyField } from './parts.js';
 
 export function flowTab(s) {
-  const { cost, b, ui } = s, flow = cashFlow(cost, s.boq, s.tasks, s.orderPlan);
+  const { cost, b, ui, flow } = s;
   if (!flow.length) return note('info', h('p', '공정표가 아직 없어서 월별로 못 나눠.'), h('p', h('a', { href: '#schedule' }, '공정표로 가기')));
   const actual = {}; b.ledger.forEach(r => { const k = r.date.slice(0, 7); actual[k] = (actual[k] || 0) + r.amount; });
   const peak = flow.reduce((a, m) => m.amount > a.amount ? m : a), max = peak.amount, fund = b.funds, loan = b.loan?.amount || 0;
-  let acc = 0; const rows = flow.map(m => ({ ...m, acc: acc += m.amount, left: fund == null ? null : fund + loan - acc })), broke = rows.find(r => r.left != null && r.left < 0);
+  const L = { ...loanInit(), ...b.loan }, plan = fundPlan({ flow, own: fund, limit: loan, rate: L.rate, first: L.draw === 'land' ? L.first : 0 }); // 대출 탭과 같은 계산
+  let acc = 0, interest = 0; const rows = flow.map((m, i) => ({ ...m, acc: acc += m.amount, left: fund == null ? null : (interest += plan.rows[i].interest, fund + loan - acc - interest) })), broke = rows.find(r => r.left != null && r.left <= -.5);
   const detail = h('div.b-month', { 'aria-live': 'polite' }), cols = h('div.b-cols-chart', { role: 'group', 'aria-label': '월별로 필요한 돈. 막대를 누르면 내역이 나와' });
   const pick = k => { ui.month = k; [...cols.children].forEach(c => c.setAttribute('aria-pressed', String(c.dataset.k === k))); const m = rows.find(r => r.key === k); detail.replaceChildren(h('h3', `${monthName(k)}에 ${fmt.man(m.amount)}`), m.items.length ? h('ul.b-big', m.items.map(i => h('li', h('span', i.name), h('span.num', fmt.man(i.amount))))) : h('p', '나갈 돈 없음')); };
   cols.append(...rows.map(m => { const lab = `${monthName(m.key)} ${fmt.man(m.amount)}`; return h('button.b-col', { type: 'button', title: lab, 'aria-label': lab, 'aria-pressed': 'false', dataset: { k: m.key }, onclick: () => pick(m.key) },
@@ -16,8 +19,8 @@ export function flowTab(s) {
   const el = [
     h('p.b-lead', `제일 많이 나가는 달은 ${monthName(peak.key)}, ${fmt.man(peak.amount)}. 한 달 전에 통장에 넣어 둬.`),
     h('div.scroll', cols), detail,
-    h('p.b-cap', '자재는 주문하는 달, 시공비는 일이 끝나는 달로 계산. 날짜는 ', h('a', { href: '#schedule' }, '공정표'), '를 따라가. 예비비 ', fmt.man(cost.contingency), '은 막대에 없어. 통장을 따로 만들어.'),
-    h('section.b-fund', moneyField('b-funds', '지금 쓸 수 있는 내 돈', b.funds, v => s.save(x => { x.funds = v; }), { hint: loan ? `대출 ${fmt.man(loan)}을 더해서 계산` : '대출 탭에 금액을 넣으면 같이 계산해' }),
+    h('p.b-cap', '자재는 주문하는 달, 시공비는 일이 끝나는 달로 계산. 날짜는 ', h('a', { href: '#schedule' }, '공정표'), '를 따라가. 예비비 ', fmt.man(cost.contingency), '은 막대에 없어. 통장을 따로 만들어.', s.change.count > 0 && ' 승인된 설계변경은 돈 줄 달을 몰라서 공사 끝나는 달에 넣었어.'),
+    h('section.b-fund', moneyField('b-funds', '지금 쓸 수 있는 내 돈', b.funds, v => s.save(x => { x.funds = v; }), { hint: loan ? `대출 ${fmt.man(loan)}을 더하고 공사 중 이자를 빼서 계산` : '대출 탭에 금액을 넣으면 같이 계산해' }),
       fund != null && (broke ? note('fail', `${monthName(broke.key)}에 ${fmt.man(-broke.left)} 모자라. 그 전에 대출을 받거나 규모를 줄여.`) : note('info', `끝까지 버텨. 다 내고 ${fmt.man(rows.at(-1).left)} 남아.${rows.at(-1).left < cost.contingency ? ` 예비비 ${fmt.man(cost.contingency)}보다 적어서 위험해.` : ''}`))),
     h('div.scroll', h('table', h('thead', h('tr', h('th', '월'), h('th.num', '나갈 돈'), h('th.num', '누적'), h('th.num', '장부에 적은 돈'), fund != null && h('th.num', '남는 돈'))),
       h('tbody', rows.map(m => h('tr', h('td.b-nw', monthName(m.key)), h('td.num', fmt.man(m.amount)), h('td.num', fmt.man(m.acc)), h('td.num', actual[m.key] ? fmt.man(actual[m.key]) : '-'), fund != null && h('td.num' + (m.left < 0 ? '.b-over' : ''), m.left < 0 ? '부족 ' + fmt.man(-m.left) : fmt.man(m.left)))))))];

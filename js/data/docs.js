@@ -1,6 +1,7 @@
 // 땅 사기 전부터 입주까지의 서류 목록. 화면과 분리된 순수 데이터 + 필요 여부 판정.
 // chk: 2026-12-30에 공식 사이트(gov.kr·easylaw.go.kr·law.go.kr 등) 검색 결과로 확인한 항목. 원문 페이지를 직접 연 것은 아니다.
 // chk가 없는 항목의 수수료·기간은 '기준값, 확인 필요'다. src: 확인에 쓴 공식 페이지.
+import { hasLift } from '../engine/lift.js';
 export const DOCS_AS_OF = '2026-12-30';
 export const PHASES = [
   { id: 'look', name: '땅 사기 전', desc: '계약금 보내기 전에 여기까지. 대부분 집에서 뗄 수 있어' },
@@ -42,10 +43,11 @@ export const condDefaults = () => Object.fromEntries(CONDS.map(c => [c.k, c.init
 export function docContext(project, d, pp, cond = {}) {
   const s = project.site, A = d.areas, c = { ...condDefaults(), ...cond }, heat = project.house.finishes.heating || '';
   return { ...c, s, A, H: project.house, pp, report: pp.type === '건축신고', self: c.mode === 'self' && pp.selfBuild.ok, farm: FARM.includes(s.landCategory), forest: s.landCategory === '임야', dev: s.landCategory !== '대' || s.slopePct > 10,
-    gasUse: c.gas || (/가스/.test(heat) ? 'maybe' : 'none'), well: s.water === '지하수', septic: s.sewer !== '공공하수도' };
+    gasUse: c.gas || (/가스/.test(heat) ? 'maybe' : 'none'), lift: hasLift(project), well: s.water === '지하수', septic: s.sewer !== '공공하수도' };
 }
 const Y = why => ['need', why], M = why => ['maybe', why], N = why => ['no', why], all = why => () => Y(why || '집을 새로 지으면 누구나');
 const tri = (v, y, m, n) => v === 'yes' ? Y(y) : v === 'no' ? N(n) : M(m);
+const liftOnly = why => c => c.lift ? Y(why) : N('엘리베이터가 없어');
 const buying = c => c.land === 'done' ? N('이미 내 땅') : c.land === 'todo' ? Y('땅을 살 거라서') : M('땅을 아직 안 샀으면 필요');
 
 /* ---------- 목록 ---------- */
@@ -135,6 +137,9 @@ D('claim', 'build', '기성(진행분) 청구서·지급 확인', { who: '업체
 D('septic-done', 'finish', '정화조·오수처리시설 준공검사', { who: '처리시설 업체·건축주', where: '시군구 환경부서', fee: '수수료 없음', time: '5일', need: ['준공검사신청서', '재질검사성적서(PE·FRP 제품)', '묻기 전·중 사진'], law: '하수도법 제37조, 시행규칙 별지 제15호서식', link: ['gov'], when: c => c.septic ? Y(`하수 방식이 ${c.s.sewer}`) : N('공공하수도 연결'), chk: '처리기간, 수수료, 검사 없이 쓰면 100만원 이하 과태료', src: G('14800000119'), tip: '묻고 나면 사진을 못 찍어. 구덩이, 바닥 콘크리트, 통 옆면을 찍어.' });
 D('drain-done', 'finish', '배수설비 준공 확인', { who: '하수도 등록업체', where: '시군구 하수도부서', fee: '확인 필요', time: '확인 필요', need: ['준공 신청서', '연결 부위 사진', '준공도면'], law: '하수도법 제27조', link: ['gov'], when: c => c.septic ? N(`하수 방식이 ${c.s.sewer}`) : Y('공공하수도에 연결') });
 D('well-done', 'finish', '지하수 준공신고·수질검사', { who: '지하수개발업체', where: '시군구 지하수부서', fee: '신고 수수료 없음. 수질검사비 별도', time: '준공 후 1개월 안. 처리 7일', need: ['준공신고서', '준공시설도', '수질검사서', '현장사진'], law: '지하수법 제9조', link: ['gov'], when: c => c.well ? Y('물을 지하수로 써') : N(`물이 ${c.s.water}`), chk: '신고 기한, 처리기간, 서류', src: G('15000000190') });
+D('lift-report', 'finish', '승강기 설치신고 접수증', { who: '승강기 설치공사업자', where: '한국승강기안전공단', fee: '확인 필요', time: '설치를 끝낸 날부터 10일 안', need: ['승강기 설치신고서(별지 제22호서식)', '제품 안전인증 서류'], law: '승강기 안전관리법 제27조, 시행규칙 제46조', link: ['law'], when: liftOnly('엘리베이터를 달아서'), tip: '신고는 업체가 해. 접수증 사본을 받아 둬.' });
+D('lift-check', 'finish', '승강기 설치검사 합격증', { who: '승강기 업체(제조·수입업자)', where: '설치검사 기관', fee: '공표값 약 25만원(6층 승객용, 부가세 별도). 견적에 들었는지 확인', time: '신고 뒤 검사 날짜 예약', need: ['설치신고 접수증', '전기 사용전점검 결과'], law: '승강기 안전관리법 제28조', link: ['law'], when: liftOnly('합격 전에는 태우면 안 돼'), tip: '합격 전에는 짐도 싣지 마.' });
+D('lift-keep', 'move', '승강기 책임보험·관리자 통보·점검 계약', { who: '건축주(관리주체)', where: '보험사, 한국승강기안전공단, 유지관리업체', fee: '점검 월 10만원 안팎 추정', time: '보험은 설치검사 받은 날, 관리자 통보는 30일 안', need: ['설치검사 합격증', '점검 계약서', '관리교육 수료증(직접 관리할 때)'], law: '승강기 안전관리법 제29조~제32조, 시행령 제27조, 시행규칙 제54조', link: ['law'], when: liftOnly('엘리베이터를 단 집은 계속 관리해야 해서'), tip: '정기검사는 단독주택이면 2년마다. 보험을 안 들면 500만원 이하 과태료야.' });
 D('power-check', 'finish', '전기 사용전점검 확인증', { who: '전기공사업체', where: '한국전기안전공사', fee: '확인 필요', time: '희망일 3일 전까지 신청. 처리 3일', need: ['점검 신청서', '단선결선도(전기 배선 그림)'], law: '전기안전관리법 제12조', link: ['kesco'], when: all('이게 없으면 한전이 전기를 안 넣어'), chk: '신청 시기, 처리기간', src: G('14500000133') });
 D('gas-check', 'finish', '가스 완성검사 증명서', { who: '가스시설 시공업체', where: '한국가스안전공사 또는 도시가스회사', fee: '검사 수수료(업체가 온라인 납부)', time: '쓰기 7일 전까지 신청(LPG)', need: ['완성검사 신청서', '완공도면', '시공현황'], law: '액화석유가스법 제44조, 도시가스사업법', link: ['kgs'], when: c => c.gasUse === 'none' ? N('가스 안 씀') : c.gasUse === 'lpg' ? M('LPG 용기 방식이면 검사 대상인지 업체에 확인') : c.gasUse === 'city' ? Y('도시가스 연결') : M('난방이 가스보일러야. 도시가스인지 LPG인지 골라'), chk: 'LPG 신청 시기, 서류', src: 'https://www.kgs.or.kr/kgs/afab/view.do' });
 D('boiler-cert', 'finish', '보일러 설치·시공확인서', { who: '보일러 시공 자격자', where: '보관, 사용승인 때 제출', fee: '설치비에 포함', time: '설치일', need: ['설치·시공확인서', '연통 사진', '일산화탄소 경보기 사진'], law: '도시가스사업법·액화석유가스법 시행규칙', link: [], when: c => c.gasUse === 'none' ? N('가스보일러 없음') : Y('가스보일러 설치'), chk: '시공자가 확인서를 작성하고 5년 보존', src: 'https://www.law.go.kr/법령/액화석유가스의안전관리및사업법시행규칙', tip: '연통이 빠지면 자다가 죽을 수 있어. 연결부 사진을 확대해서 찍어.' });

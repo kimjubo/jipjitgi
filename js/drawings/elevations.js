@@ -3,6 +3,7 @@
 // 지붕 높이 약속: model 의 zAt(x,y)=지붕 바탕면(널 윗면). 마감재는 그 위, 서까래는 그 아래.
 import { outlineLoops } from '../core/model.js';
 import { roofGeom, cutPoly } from './axon.js';
+import { liftShafts } from '../engine/lift.js';
 import { sysOf, isFrame } from './details/common.js';
 import { LW, AREA, C, sheet, line, rect, poly, circle, text, dimH, dimV, dimChain, level, scaleBar, hatch, hatchLines, viewTitle, pickScale, openingTags, axes } from './frame.js';
 
@@ -206,6 +207,10 @@ export function facade(project, d, side, T, { clip = Infinity } = {}) {
       if (!tags.roof) tags.roof = { w: 0, u: (e.a + e.b) / 2 + (e.b - e.a) * 0.2, z: 0 }, tags.roof.z = r.zAt(...V.xy(tags.roof.u, e.dep)) + ROOF_FIN;
     }
   }
+  for (const q of liftShafts(d)) { // 지붕 위로 나온 승강로. 앞을 가리는 지붕보다 높은 몫만 그린다
+    if (!q.out) continue; const m = [q.x + q.w / 2, q.y + q.h / 2], [d0, dep] = rectDep(V, q), [p, e] = rectU(V, q), u0 = Math.min(p, e) - 100, u1 = Math.max(p, e) + 100, um = (u0 + u1) / 2, over = (x, y) => Math.max(0, ...d.roofs.filter(r => r.cover.some(c => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)).map(r => r.type === '평지붕' ? r.z0 + (r.parapet || 600) : r.zAt(x, y) + ROOF_FIN)); void m; if (d0 > clip) continue;
+    let lo = 0; for (let t = dep; t < dep + 20000 && t <= clip; t += 250) lo = Math.max(lo, over(...V.xy(um, t))); if (!lo) lo = q.roofZ; if (q.z1 - lo < 40) continue; const pts = [P(u0, lo), P(u0, q.z1), P(u1, q.z1), P(u1, lo)]; items.push({ dep: Math.min(clip, 1e8), z: 9, svg: poly(pts, { fill: '#fff', w: LW.main }) + wallPattern(pts, fin.ext, k) + rect(X(u0 - 40), Y(q.z1 + 50), (u1 - u0 + 80) * k, 50 * k, { fill: '#ddd', w: LW.main }) });
+  }
   items.sort((a, b) => a.dep - b.dep || a.z - b.z);
   if (tags.wall) { const w = tags.wall, free = (u, z) => !holesOf.some(q => u > q[0] && u < q[1] && z > q[2] && z < q[3]); let best = null; // 창이 없는 자리
     for (const z of [0.55, 0.4, 0.25, 0.7]) for (let i = 1; i < 20 && !best; i++) { const u = w.a + (w.b - w.a) * i / 20, zz = w.z0 + (w.z1 - w.z0) * z; if (free(u, zz)) best = { u, z: zz }; }
@@ -231,10 +236,13 @@ export function breaks(V, r, a, b, more = [], dep = cutAt.get(r)) {
 export function topZ(d) {
   return Math.max(0, ...d.roofs.map(r => r.type === '평지붕' ? r.z0 + (r.parapet || 600) : r.type === '외쪽' ? r.z0 + r.rise + r.pitch * r.overhang : r.z0 + r.rise));
 }
+/** 지붕 위로 나온 승강로까지 넣은 꼭대기. 종이에 맞출 때 쓴다 */
+export const towerTop = d => Math.max(topZ(d), ...liftShafts(d).filter(s => s.out).map(s => s.z1 + 50));
 const sgn = v => (Math.abs(v) < 1 ? '±0' : (v > 0 ? '+' : '-') + num(Math.abs(v)));
 export function levelsOf(d) {
   const L = [{ z: 0, label: 'G.L ±0' }, ...d.floors.filter(f => f.rooms.length).map((f, i) => ({ z: f.z0, label: `${f.name} 바닥 ${sgn(f.z0)}` }))], m = d.mainRoof;
   if (m) { L.push({ z: m.z0, label: `${m.type === '평지붕' ? '옥상 바닥' : '처마 기준'} ${sgn(m.z0)}` }); const t = topZ(d); if (t - m.z0 > 50) L.push({ z: t, label: `${m.type === '평지붕' ? '난간벽 위' : '최고 높이'} ${sgn(t)}` }); }
+  const w = towerTop(d); if (w - topZ(d) > 80) L.push({ z: w, label: `승강기탑 위 ${sgn(w)}` });
   return L;
 }
 /** 오른쪽 레벨 표시 + 왼쪽 높이 치수. x0,x1=그림 양 끝 종이x */
@@ -263,7 +271,7 @@ export function sheets(project, d) {
   if (!d.footprint.length) return [];
   const H = project.house, fin = H.finishes || {}, steps = entrySteps(project, d);
   const ext = side => { let [a, b] = extent(d, side); steps.forEach(q => { const [p, r] = rectU(VIEWS[side], q); a = Math.min(a, p, r); b = Math.max(b, p, r); }); return [a, b]; };
-  const sides = ['S', 'N', 'W', 'E'], W = Math.max(...sides.map(s => { const [a, b] = ext(s); return b - a; })), top = topZ(d) + 100;
+  const sides = ['S', 'N', 'W', 'E'], W = Math.max(...sides.map(s => { const [a, b] = ext(s); return b - a; })), top = towerTop(d) + 100;
   const LEFT = 20, RIGHT = 44, UNDER = 30, OVER = 5, list = [50, 60, 80, 100, 150, 200, 300];
   const n1 = pickScale(W, top, AREA.w - LEFT - RIGHT, AREA.h - UNDER - OVER - 8, list), nPair = pickScale(W, top, AREA.w - LEFT - RIGHT, AREA.h / 2 - UNDER - OVER - 0.5, list);
   const two = nPair <= Math.max(100, n1), n = two ? nPair : n1, k = C(n), pages = two ? [['S', 'N'], ['W', 'E']] : sides.map(s => [s]);

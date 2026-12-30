@@ -10,7 +10,8 @@ export function summaryTab(s) {
   const top = h('section.b-top',
     h('div.b-hero', h('p', '집 다 지을 때까지 드는 돈'), h('strong', fmt.man(cost.total)), h('small', '땅값 빼고, 부가세와 예비비 포함. 추정이라 견적을 받으면 바뀌어')),
     h('dl.b-facts', fact('평당', fmt.man(cost.perPyeong), '전부 합쳐서'), fact('평당 공사비만', fmt.man(cost.buildPerPyeong), '업체 견적과 비교할 값(부가세 별도)'),
-      cost.land.price > 0 && fact('땅까지', fmt.man(cost.total + cost.land.total), `땅 ${fmt.man(cost.land.price)}, 땅 취득세 ${fmt.man(cost.land.tax)}`), spent > 0 && fact('지금까지 쓴 돈', fmt.man(spent), `총액의 ${fmt.n(spent / cost.total * 100)}%`)));
+      cost.land.price > 0 && fact('땅까지', fmt.man(cost.total + cost.land.total), `땅 ${fmt.man(cost.land.price)}, 땅 취득세 ${fmt.man(cost.land.tax)}`), cost.liftYear > 0 && fact('엘리베이터 유지비', `해마다 ${fmt.man(cost.liftYear)}`, '점검·보험·전기 추정. 총액에는 첫해만'), spent > 0 && fact('지금까지 쓴 돈', fmt.man(spent), `총액의 ${fmt.n(spent / cost.total * 100)}%`)));
+  const chg = s.change, changed = chg.count > 0 && h('div.b-changed', h('span', '바뀐 총액'), h('strong', fmt.man(cost.total + chg.amount)), h('small', `승인된 설계변경 ${chg.count}건, ${chg.amount < 0 ? `${fmt.man(-chg.amount)} 줄어듦` : `${fmt.man(chg.amount)} 늘어남`}${chg.days ? `, ${Math.abs(chg.days)}일 ${chg.days < 0 ? '당겨짐' : '늦어짐'}` : ''}. `, h('a', { href: '#team' }, '업체·견적에서 보기')));
   const line = g => {
     const el = h('details.b-line', { open: ui.open.has(g.id) }, h('summary', h('span.b-name', g.name), bar(g.withVat, max, g.kind === 'direct' ? '' : 'soft'), h('span.num.b-amt', fmt.man(g.withVat)), h('span.num.b-pct', g.withVat < cost.total * .01 ? '<1%' : fmt.n(g.withVat / cost.total * 100) + '%')), detail(g));
     el.addEventListener('toggle', () => el.open ? ui.open.add(g.id) : ui.open.delete(g.id)); return el;
@@ -33,7 +34,7 @@ export function summaryTab(s) {
     field('농촌주택개량사업에 뽑힘', { id: 'b-rural', type: 'checkbox', value: b.rural, hint: d.areas.gross > 150 ? '150㎡ 이하만 돼' : '취득세 최대 280만원 감면', onchange: v => set('rural', v) }),
     s.project.site.landCategory === '임야' && field('보전산지야', { id: 'b-forest', type: 'checkbox', value: b.reserveForest, hint: '토지이음에서 확인', onchange: v => set('reserveForest', v) }));
 
-  return [top, h('div.b-cols', h('section.b-lines', h('h2', '어디에 드나'), h('p.b-cap', '줄을 누르면 속이 보여. 부가세는 각 줄에 들어 있어'), group('공사비', ['direct']), group('공사 밖에 드는 돈', ['indirect', 'tax']), group('비상금', ['reserve'])), settings), modes(s)];
+  return [top, changed, h('div.b-cols', h('section.b-lines', h('h2', '어디에 드나'), h('p.b-cap', '줄을 누르면 속이 보여. 부가세는 각 줄에 들어 있어'), group('공사비', ['direct']), group('공사 밖에 드는 돈', ['indirect', 'tax']), group('비상금', ['reserve'])), settings), modes(s)];
 }
 
 function modes(s) {

@@ -4,6 +4,7 @@
 import { SYSTEMS, ROOM_TYPES, wallThickness } from '../core/model.js';
 import { FLOOR_BUILDUP, groundItems, frameItems, roofItems } from './boq/shell.js';
 import { roofGeom } from '../drawings/axon.js';
+import { liftItems } from './boq/lift.js';
 import { envelopeItems, mepItems, interiorItems, outsideItems } from './boq/fit.js';
 
 export const PRICE_AS_OF = '2026-12-30';
@@ -32,7 +33,7 @@ export function measure(project, d) {
     return { ...r, floor: f.name, fi: f.index, nw, nh, net: nw * nh, peri: 2 * (nw + nh), wall: Math.max(0, 2 * (nw + nh) * f.ceiling / M - holes) };
   }));
   const by = (...t) => rooms.filter(r => t.includes(r.type)), baths = by('bath'), wets = by('bath', 'utility', 'boiler');
-  const upper = floors.slice(1), upperArea = sum(upper, f => f.area - sum(f.rooms.filter(r => r.type === 'stairs'), r => r.area));
+  const upper = floors.slice(1), upperArea = sum(upper, f => f.area - sum(f.rooms.filter(r => r.type === 'stairs' || r.type === 'lift'), r => r.area));
   const A = f1?.area ? sum(f1.rects, r => r.w * r.h) / M2 : 0, P = d.q.extPerimeter;
   const corners = sum(floors, f => sum(f.loops, l => l.length)), corners1 = f1 ? sum(f1.loops, l => l.length) : 0;
   const roof = d.mainRoof, R = roofLines(roof), flats = d.roofs.filter(r => r.type === '평지붕'), pitched = d.roofs.filter(r => r.type !== '평지붕');
@@ -46,8 +47,8 @@ export function measure(project, d) {
     // 바깥 판재가 실제로 덮는 넓이: 벽 중심선 면적+바깥 모서리 폭+기초판까지 내려온 밑단
     skin: d.q.extWallNet + P * FLOOR_BUILDUP + 4 * tExt * sum(floors, f => f.height / M),
     openPeri: sum(extOpen.filter(o => o.kind !== 'open'), o => 2 * (o.w + o.h) / M), rooms, by, baths, wets, roof, R, flats, pitched, flatArea, flatPeri,
-    pitchedArea: sum(pitched, r => r.area), dryFloor: sum(rooms.filter(r => !wets.includes(r) && r.type !== 'entry' && r.type !== 'stairs'), r => r.net),
-    heatFloor: sum(rooms.filter(r => !['stairs', 'boiler', 'storage', 'entry'].includes(r.type)), r => r.net), ceil: sum(rooms, r => r.net),
+    pitchedArea: sum(pitched, r => r.area), dryFloor: sum(rooms.filter(r => !wets.includes(r) && !['entry', 'stairs', 'lift'].includes(r.type)), r => r.net),
+    heatFloor: sum(rooms.filter(r => !['stairs', 'lift', 'boiler', 'storage', 'entry'].includes(r.type)), r => r.net), ceil: sum(rooms.filter(r => r.type !== 'lift'), r => r.net),
     bathWall: sum(baths, r => r.wall), kitchen: by('kitchen')[0] || null, stairs: Math.max(0, floors.length - 1),
     persons: Math.max(2, by('bed', 'master').length + 1) };
 }
@@ -86,7 +87,7 @@ export function computeBOQ(project, d) {
     out.push({ id, stage, group, name, spec, unit, qty: +qty.toFixed(2), waste, orderQty, orderUnit: ou, price, amount: orderQty * price, labor, laborAmount: Math.round(qty * labor), lead, where, tip,
       formula: `${f || `집 한 채 기준 ${num(qty)}${unit}`}${waste ? `, 할증 ${waste}%` : ''}${per !== 1 ? `, 1${ou}=${num(per, 2)}${unit}` : ''} → ${num(orderQty)}${ou}` });
   };
-  [groundItems, frameItems, roofItems, envelopeItems, mepItems, interiorItems, outsideItems].forEach(fn => fn(m, add));
+  [groundItems, frameItems, roofItems, envelopeItems, mepItems, interiorItems, outsideItems, liftItems].forEach(fn => fn(m, add));
   const at = i => ORDER.indexOf(i.stage);
   return out.map((v, i) => [v, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(v => v[0]);
 }

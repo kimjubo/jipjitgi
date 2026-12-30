@@ -5,6 +5,9 @@ import { ZONES, checkRules, permitPath, limits, coverageArea, summarize, RULES_A
 import { autoPlace, effectiveSite } from '../engine/sitegeo.js';
 import { createCanvas, addVertex, removeVertex, setEdgeLength, rotateSite } from '../site/canvas.js';
 import { BUY } from '../site/buy.js';
+import { createCapacity } from '../site/capacity-view.js';
+import { createUnderlay } from '../site/underlay-view.js';
+import { IMG, turnWith, landKey, mid } from '../site/underlay.js';
 
 const FACE = { N: '북쪽', S: '남쪽', E: '동쪽', W: '서쪽' };
 export function mount(root, ctx) {
@@ -17,7 +20,7 @@ export function mount(root, ctx) {
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   /* 그림 */
-  const picked = h('div.picked'), canvas = createCanvas({ store, onSelect: s => drawPicked(s) });
+  const picked = h('div.picked'), canvas = createCanvas({ store, onSelect: s => drawPicked(s), onImage: o => under.moved(o), onTrace: (q, close) => under.traced(q, close) }), under = createUnderlay({ store, canvas });
   const quick = h('div.quick');
   const place = () => { const p = store.project, solar = /전용주거|일반주거/.test(p.site.zone), pos = autoPlace(p, store.derived, { sun: solar, cars: store.derived.areas.gross > 50 ? 1 : 0 });
     if (!pos) return toast('띄울 자리가 안 나와. 집을 줄이거나 땅 모양을 확인해', 'bad'); store.update(q => { q.house.pos = pos; }, '집 자리 자동 잡기'); toast('남쪽 마당이 넓게 자리 잡았어'); };
@@ -39,7 +42,7 @@ export function mount(root, ctx) {
         btn('이 점 지우기', () => { canvas.select(null); put(o => removeVertex(o, i), '꼭짓점 삭제'); }, { icon: 'trash', kind: 'danger', disabled: P.length <= 3 }));
     } else if (sel?.kind === 'e' && P[sel.i]) { const i = sel.i, edge = () => store.derived.edges[i], r = roadOf(i), title = h('h2'); pickSyncs.push(() => { title.textContent = `${FACE[edge().face]} 변`; }); pickSyncs[0]();
       const straight = () => { const { a, b } = edge(), ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, tilt = ((ang + 45) % 90 + 90) % 90 - 45; if (Math.abs(tilt) < .05) return toast('이미 똑바로야');
-        const f = store.derived.footprint; store.update(q => rotateSite(q, -tilt, bboxOf(f.length ? f : [{ x: 0, y: 0, w: 0, h: 0 }])), '땅 돌리기'); toast('땅을 돌렸어. 북쪽 각도도 같이 맞췄어'); };
+        const f = store.derived.footprint; store.update(q => { const im = q.ext.siteImage, c = mid(q.site.poly), was = landKey(q.site); rotateSite(q, -tilt, bboxOf(f.length ? f : [{ x: 0, y: 0, w: 0, h: 0 }])); if (im?.id) q.ext.siteImage = turnWith({ ...IMG, ...im }, -tilt, c, was, landKey(q.site)); }, '땅 돌리기'); toast('땅을 돌렸어. 북쪽 각도도 같이 맞췄어'); };
       picked.replaceChildren(...[title, num('길이', () => edge().len, v => { if (v < 500) return toast('0.5m 이상으로 넣어', 'bad'); put(o => setEdgeLength(o, i, v), '변 길이'); }, { min: .5, hint: '끝점이 같은 방향으로 움직여' }),
         field('이 변이 도로에 닿음', { type: 'checkbox', value: !!r, onchange: v => put(o => { o.roads = o.roads.filter(q => q.edge !== i); if (v) o.roads.push({ edge: i, width: 4000, deadEnd: 0 }); }, '도로 표시') }),
         r && num('도로 폭', () => roadOf(i)?.width || 0, v => put(o => { o.roads.find(q => q.edge === i).width = clamp(v, 500, 60000); }, '도로 폭'), { min: .5, hint: '지적도에서 잰 폭' }),
@@ -74,6 +77,8 @@ export function mount(root, ctx) {
       bind('산에서 50m 안', () => site().nearForest, (s, v) => { s.nearForest = v; }, { type: 'checkbox' }),
       bind('재해취약지역', () => site().disaster, (s, v) => { s.disaster = v; }, { type: 'checkbox' }),
       bind('농업진흥지역', () => site().farmPromo, (s, v) => { s.farmPromo = v; }, { type: 'checkbox' })), zoneHint);
+
+  const cap = createCapacity({ store, askOrd: () => { const el = [...form.querySelectorAll('.field')].find(f => f.firstChild.textContent === '조례 건폐율').querySelector('input'); el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } });
 
   /* 북쪽 */
   const nIn = h('input', { type: 'range', min: -180, max: 180, step: 1, id: 'site-north', oninput: e => store.update(p => { p.site.north = (+e.target.value + 360) % 360; }, '북쪽 각도', { merge: true }) }), nOut = h('output');
@@ -121,9 +126,9 @@ export function mount(root, ctx) {
     zoneHint.textContent = z ? `${s.zone}: ${z.note}. 건폐율 ${z.bcr}%까지, 용적률은 조례가 ${z.farMin}~${z.far}% 안에서 정해.` : '';
   }
   root.append(pageHead('땅·법규', '땅을 그리고 집을 놓으면 법 기준을 바로 따져 줘.', btn('네모로 시작', rect, { icon: 'edit' }), btn('자리 자동 잡기', place, { icon: 'site', kind: 'primary' })),
-    h('div.work', h('div.left', canvas.el, north), h('div.side', quick, verdict, picked)), form, table, path, buy);
-  const update = () => { canvas.draw(); sync(); drawResults(); refreshPicked(); };
-  drawPicked(null); drawBuy(); sync(); canvas.draw(); drawResults();
-  offs.push(store.subscribe((_, why) => { if (why === 'ext:site') return count(); if (String(why).startsWith('ext:')) return; const s = canvas.sel; if (s && s.kind !== 'h' && s.i >= site().poly.length) canvas.select(null); update(); if (why === 'remote' || why === '불러오기') drawBuy(); }));
-  return () => { offs.forEach(f => f()); canvas.destroy(); };
+    h('div.work', h('div.left', canvas.el, north, under.el), h('div.side', quick, verdict, picked)), form, cap.el, table, path, buy);
+  const update = () => { under.sync(); canvas.draw(); sync(); cap.draw(); drawResults(); refreshPicked(); };
+  drawPicked(null); drawBuy(); sync(); under.sync(); canvas.draw(); cap.draw(); drawResults();
+  offs.push(store.subscribe((_, why) => { if (why === 'ext:site') return count(); if (why === 'ext:capacity') return cap.draw(); if (why === 'ext:siteImage') return under.sync(); if (String(why).startsWith('ext:')) return; const s = canvas.sel; if (s && s.kind !== 'h' && s.i >= site().poly.length) canvas.select(null); update(); if (why === 'remote' || why === '불러오기') drawBuy(); }));
+  return () => { offs.forEach(f => f()); canvas.destroy(); cap.destroy(); under.destroy(); };
 }

@@ -14,15 +14,15 @@ export const TRADES = [
   { id: 'earth', name: '터파기·기초', reg: true, items: [
     S('layout', '집 자리 표시(규준틀)', at('site', /^earth-layout/)), S('dig', '터파기', at('site', /^earth-dig/)), S('haul', '남은 흙 반출', at('site', /^earth-haul/)), S('back', '되메우기·다짐', at('site', /^earth-back/)),
     S('sub', '잡석·버림콘크리트·방습비닐', at('foundation', /^(gravel|lean|foundation-pe)/)), S('form', '거푸집·양생', at('foundation', /^fnd-(form|cure)/)), S('rebar', '철근', at('foundation', /^fnd-(rebar|spacer|wire)/)),
-    S('pump', '펌프카', at('foundation', /^fnd-pump/)), S('sleeve', '배관 구멍(슬리브)', at('foundation', /^fnd-sleeve/)), S('side', '옆면 방수·단열·흰개미 방지', at('foundation', /^fnd-(waterproof|xps|termite)/)), S('conc', '레미콘', at('foundation')),
+    S('pump', '펌프카', at('foundation', /^fnd-pump/)), S('sleeve', '배관 구멍(슬리브)', at('foundation', /^fnd-sleeve/)), S('side', '옆면 방수·단열·흰개미 방지', at('foundation', /^fnd-(waterproof|xps|termite)/)), S('liftdig', '엘리베이터 피트 터파기', at('site', /^lift-dig/)), S('lift', '엘리베이터 피트 콘크리트·방수', at('foundation', /^lift-/)), S('conc', '레미콘', at('foundation')),
     X('rock', '바위가 나왔을 때 값', '㎥당 얼마인지 미리 적어 둬야 해'), X('winter', '추울 때 보온 양생', '겨울이면 덮개와 열풍기 값이 따로 붙어') ] },
   { id: 'frame', name: '골조', reg: true, items: [
     S('crane', '크레인·펌프카', at('frame', /(crane|pump)$/)), S('hard', '앵커·철물·못', at('frame', /^[wsc]-(anchor|holddown|strap|hanger|nail|screw|tie|zinc|brace$)/)), S('osb', '벽·바닥 합판', at('frame', /osb|subadh/)), S('stair', '계단 골조', at('frame', /^stair/)),
-    S('test', '콘크리트 강도시험', at('frame', /^c-test/)), S('gw', '층간 흡음재', at('frame', /floorgw/)), S('insert', '콘크리트에 묻는 전선관·지수재', at('frame', /^c-(insert|waterstop)/)), S('body', '벽·바닥 뼈대', at('frame')),
+    S('test', '콘크리트 강도시험', at('frame', /^c-test/)), S('gw', '층간 흡음재', at('frame', /floorgw/)), S('insert', '콘크리트에 묻는 전선관·지수재', at('frame', /^c-(insert|waterstop)/)), S('high', '높은 집 구조 보강', at('frame', /^str-high/)), S('shaft', '엘리베이터 승강로', at('frame', /^lift-/)), S('body', '벽·바닥 뼈대', at('frame')),
     S('roof', '지붕 뼈대·합판', at('roof', /^(r-(rafter|ridge$|ridge-|ceil|tie|osb|clip|fascia)|rf-(joist|osb|parapet))/)), X('rain', '공사 중 비 가림', '골조가 젖으면 뒤틀리고 곰팡이가 펴'), X('fix', '검측에서 틀리면 다시 하는 비용', '업체 부담이라고 적어 둬') ] },
   { id: 'roof', name: '지붕', reg: true, items: [
     S('under', '방수시트', at('roof', /^(r-(under|ice)|rf-membrane)/)), S('flash', '후레싱(빗물막이 철판)·용마루 마감', at('roof', /^(r-(flash|ridgecap)|rf-coping)/)), S('gutter', '물받이·홈통·배수구', at('roof', /^(r-(gutter|down)|rf-(drain|down))/)),
-    S('vent', '통기 쫄대·통기구', at('roof', /^r-(batten|vent)/)), S('soffit', '처마 밑판', at('roof', /^r-soffit/)), S('finish', '지붕 마감재·바탕 고름', at('roof', /^(r-(finish|screed)|rf-taper)/)), X('pen', '굴뚝·배관 둘레 방수', '비가 제일 많이 새는 곳') ] },
+    S('vent', '통기 쫄대·통기구', at('roof', /^r-(batten|vent)/)), S('soffit', '처마 밑판', at('roof', /^r-soffit/)), S('tower', '지붕 위 승강로', at('roof', /^lift-/)), S('finish', '지붕 마감재·바탕 고름', at('roof', /^(r-(finish|screed)|rf-taper)/)), X('pen', '굴뚝·배관 둘레 방수', '비가 제일 많이 새는 곳') ] },
   { id: 'ext', name: '외장·바깥 단열', reg: true, items: [
     S('eps', '바깥 단열재·앙카', at('insul', /^ins-(wall-eps|fix)/)), S('wrb', '투습방수지·테이프', at('insul', /^ins-wrb/)), S('batten', '통기 쫄대·벌레막이', at('exterior', /^ext-(batten|bug|base)/)), S('caulk', '코킹·모서리 마감', at('exterior', /^ext-(caulk|corner)/)),
     S('paint', '외부 도장', at('exterior', /^ext-paint/)), S('clad', '외장재', at('exterior')), X('scaf', '비계 사용', '우리 비계를 쓰는지, 업체가 따로 가져오는지'), X('joint', '창 둘레 물끊기', '창호 업체와 서로 미루는 곳') ] },
@@ -30,8 +30,10 @@ export const TRADES = [
     S('door', '현관문·도어록', at('window', /^(extdoor|doorlock)/)), S('screen', '방충망', at('window', /^win-screen/)), S('seal', '우레탄폼·기밀·방수 테이프', at('window', /^win-(foam|tape|inner)/)), S('caulk', '코킹·물끊기', at('window', /^win-(caulk|sill)/)), S('win', '창', at('window')),
     X('lift', '큰 창 올리는 장비', '유리가 100kg을 넘으면 성인 둘로는 못 들어'), X('cert', '열관류율 성적서', '사용승인 때 필요해. 창 이름과 두께가 같아야 해') ] },
   { id: 'elec', name: '전기·통신', reg: 'elec', items: [
-    S('service', '한전 인입·계량기함', at('mep', /^el-service/)), S('panel', '분전반·차단기·접지', at('mep', /^el-(panel|breaker|ground)/)), S('light', '조명기구', at('mep', /^el-light/)), S('out', '콘센트·스위치', at('mep', /^el-(outlet|switch|box)/)), S('lan', '인터넷·TV 선', at('mep', /^el-lan/)), S('smoke', '화재감지기', at('mep', /^el-smoke/)), S('wire', '전선·전선관', at('mep', /^el-(cd|wire)/)),
+    S('service', '한전 인입·계량기함', at('mep', /^el-service/)), S('lift', '엘리베이터 전용 전기', at('mep', /^lift-/)), S('panel', '분전반·차단기·접지', at('mep', /^el-(panel|breaker|ground)/)), S('light', '조명기구', at('mep', /^el-light/)), S('out', '콘센트·스위치', at('mep', /^el-(outlet|switch|box)/)), S('lan', '인터넷·TV 선', at('mep', /^el-lan/)), S('smoke', '화재감지기', at('mep', /^el-smoke/)), S('wire', '전선·전선관', at('mep', /^el-(cd|wire)/)),
     X('kepco', '한전 신청·사용전점검 대행', '신청은 등록 전기공사업체가 해'), X('add', '콘센트 1개 더할 때 값', '공사 중에 꼭 늘어나') ] },
+  { id: 'lift', name: '엘리베이터', reg: true, items: [
+    S('car', '본체·설치', at('interior', /^lift-machine/)), S('trim', '승강장 문 둘레 마감', at('interior', /^lift-trim/)), X('insp', '설치신고·설치검사 대행', '합격 전에는 못 타. 검사비를 누가 내는지 적어'), X('care', '첫해 점검과 고장 출동', '점검은 해마다 계속 나가는 돈이야') ] },
   { id: 'plumb', name: '수도·난방·환기', reg: true, items: [
     S('gas', '가스 배관·계량기', at('mep', /^ht-gas/)), S('boiler', '보일러·탱크·경보기', at('mep', /^ht-(boiler|tank|co)/)), S('heat', '바닥 난방 배관·분배기', at('mep', /^ht-/)), S('sup', '찬물·더운물 배관', at('mep', /^pl-(cold|hot|manifold|fit|insul)/)), S('drain', '하수 배관·배수구', at('mep', /^pl-/)), S('vent', '환풍기·환기장치', at('mep', /^el-(fan|erv)/)), S('ac', '에어컨 매립배관', at('mep', /^el-ac/)),
     X('press', '수압시험', '벽과 바닥을 덮기 전에. 사진을 받아') ] },

@@ -2,6 +2,7 @@
 import { num } from '../boq.js';
 import { systemLayers } from '../../core/model.js';
 import { members } from '../structure.js';
+import { rigOf } from './lift.js';
 import { anchorCount } from '../../drawings/sys/struct-calc.js';
 const L = 0.406; // 스터드·장선·서까래 기본 간격(16인치)
 const sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
@@ -16,7 +17,7 @@ const partsOf = m => m.parts ||= members(m.project, m.d);
 /** 그 종류 장선 중 제일 큰 규격 → {size, fits, span, sp(간격 m), at(간격 mm)} */
 const joistOf = (m, kind) => { const M = partsOf(m), l = M.spans.filter(s => s.kind === kind), i = Math.max(0, ...l.map(s => SIZE.indexOf(s.size))), at = M.opts.spacing; return { size: SIZE[i], fits: l.every(s => s.fits), span: Math.max(0, ...l.map(s => s.span)) / 1000, sp: at / 1000, at }; };
 /** 공사 기간 어림(개월). boq는 공정표를 부를 수 없어 engine/schedule.js summarize().buildDays 를 견본 14채×구조 4가지×착공 6번 평균에 맞춘 식. 오차 약 0.5개월 */
-const buildMonths = m => m.heavy ? (m.rc ? 4.7 + m.gross / 85 : 5 + m.gross / 80) + (m.n > 1 ? 0.8 : 0) : 3.9 + m.gross / 75;
+const buildMonths = m => (m.heavy ? (m.rc ? 4.7 + m.gross / 85 : 5 + m.gross / 80) + (m.n > 1 ? 0.8 : 0) : 3.9 + m.gross / 75) + Math.max(0, m.n - 2) * (m.rc ? 0.65 : m.brick ? 0.85 : 0.6); // 3층부터는 층마다 더 걸린다(5층까지 맞춰 봄)
 
 /** 기초 형상과 콘크리트량. 단위 m, ㎥ */
 export function foundationGeom(m) {
@@ -32,7 +33,7 @@ export function foundationGeom(m) {
 
 export function groundItems(m, add) {
   const { P, A, q, gross } = m, g = foundationGeom(m), S = 'site', B = 'foundation', work = buildMonths(m), months = Math.ceil(work), eave = m.d.areas.eaveHeight / 1000;
-  const siteP = sum(m.d.edges, e => e.len) / 1000, scaf = (P + 4 * 1.5) * (eave + 1), days = Math.max(2, Math.ceil(g.dig / 120) + 1);
+  const siteP = sum(m.d.edges, e => e.len) / 1000, scaf = (P + 4 * 1.5) * (eave + 1), rig = rigOf(m.n), days = Math.max(2, Math.ceil(g.dig / 120) + 1);
   // 가설
   const T = '가설';
   add('tmp-fence', S, T, '가설 울타리', 'EGI 휀스 H1.8m, 기둥·버팀 포함', 'm', siteP, { price: 14000, labor: 9000, where: '가설재 임대', lead: 3, tip: '도로 쪽만 먼저 쳐도 되는지 착공 전에 확인. 중고나 임대가 싸다.', f: `대지 둘레 ${num(siteP)}m` });
@@ -42,7 +43,7 @@ export function groundItems(m, add) {
   add('tmp-water', S, T, '임시 수도·물통', '1톤 물탱크+호스 50m', '식', 1, { price: 260000, labor: 100000, where: '철물점', lead: 3, tip: '겨울이면 물통이 언다. 보온재로 감싸.' });
   add('tmp-toilet', S, T, '이동식 화장실 임대', '1칸', '월', months, { price: 150000, where: '가설재 임대', lead: 3, f: `공사 약 ${num(work)}개월, 달 단위로 빌려 ${months}개월` });
   add('tmp-container', S, T, '컨테이너 창고·휴게실 임대', '3×6m', '월', months, { price: 170000, where: '가설재 임대', lead: 5, tip: '공구와 석고보드는 비 맞으면 끝. 잠기는 창고가 필요하다.', f: `공사 약 ${num(work)}개월, 달 단위로 빌려 ${months}개월` });
-  add('tmp-scaffold', S, T, '외부 비계', '시스템비계, 발판·난간 포함(3개월)', '㎡', scaf, { price: 9500, labor: 11000, where: '가설재 임대', lead: 7, tip: '강관을 직접 엮지 말고 시스템비계로. 추락이 집짓기 사망사고 1순위.', f: `(둘레 ${num(P)}m+모서리 여유 6m)×(처마 ${num(eave)}m+난간 1m)=${num(scaf)}㎡` });
+  add('tmp-scaffold', S, T, '외부 비계', `시스템비계, 발판·난간 포함(${rig.scaf}개월)`, '㎡', scaf, { price: 9500 + 2400 * rig.high, labor: 11000 + 1500 * rig.high, where: '가설재 임대', lead: 7, tip: '강관을 직접 엮지 말고 시스템비계로. 추락이 집짓기 사망사고 1순위.', f: `(둘레 ${num(P)}m+모서리 여유 6m)×(처마 ${num(eave)}m+난간 1m)=${num(scaf)}㎡` });
   add('tmp-net', S, T, '추락방지망·분진망', '비계 바깥쪽', '㎡', scaf, { waste: 5, per: 100, ou: '롤', price: 65000, where: '가설재 임대', lead: 4, f: `비계 면적 ${num(scaf)}㎡` });
   add('tmp-safety', S, T, '안전모·안전대·안전화·장갑', '1인 1세트', '세트', 6, { price: 120000, where: '온라인', lead: 3, tip: 'KCS 안전인증 표시 확인.', f: '동시 작업 6명 기준' });
   add('tmp-fire', S, T, '공사용 소화기', 'ABC 3.3kg', '개', 2 + m.n, { price: 32000, where: '온라인', lead: 3, f: `층마다 1개+창고·가스 옆 2개=${2 + m.n}개` });
@@ -135,7 +136,7 @@ function woodFrame(m, plain) {
   add('w-screw', S, G, '구조용 나사못', '6×90~120mm', '상자(200개)', area / 45, { price: 42000, where: '목구조 철물 온라인', lead: 5, f: `연면적 ${num(area)}㎡÷45㎡` });
   add('w-strap', S, G, '띠쇠·꺾쇠 철물', '스트랩·L앵글', '개', Math.ceil(ext / 1.2) + 2 * eo, { price: 2400, labor: 1500, where: '목구조 철물 온라인', lead: 6, f: `외벽 ${num(ext)}m÷1.2m+개구부 ${eo}×2` });
   add('w-brace', S, G, '임시 버팀목', '구조목 2x4 재사용', 'm', ext * 1.2, wood({ waste: 0, per: 3.66, ou: '본(12자)', price: 9000, tip: '벽 세운 날 바람에 넘어가는 사고가 많다. 지붕 덮기 전까지 떼지 마.', f: `외벽 ${num(ext)}m×1.2` }));
-  add('w-crane', S, G, '크레인·카고크레인', '5톤, 기사 포함', '일', m.n + 1, { price: 550000, where: '중기업체', lead: 5, f: `층마다 1일+지붕 1일` });
+  add('w-crane', S, G, '크레인·카고크레인', `${rigOf(m.n).crane[0]}, 기사 포함`, '일', m.n + 1, { price: rigOf(m.n).crane[1], where: '중기업체', lead: 5, f: `층마다 1일+지붕 1일` });
 }
 
 function steelFrame(m, plain) {
@@ -162,7 +163,7 @@ function steelFrame(m, plain) {
   add('s-screw-osb', S, G, 'OSB용 날개스크류', '#8×32', '상자(1천개)', (m.skin + m.upperArea + m.q.roofArea) * 20 / 1000, { price: 26000, where: '스틸하우스 자재상', lead: 5, f: `판재 면적×20개/㎡` });
   add('s-zinc', S, G, '아연 보수 스프레이', '절단면용', '통', m.gross / 15, { price: 9500, where: '철물점', lead: 1, tip: '자른 면은 바로 뿌려. 여기부터 녹슨다.' });
   add('s-grommet', S, G, '배선 구멍 고무링', '34mm', '개', m.gross * 2, { per: 100, ou: '봉지', price: 18000, where: '온라인', lead: 3, f: `연면적×2개/㎡` });
-  add('s-crane', S, G, '크레인·카고크레인', '5톤', '일', m.n + 1, { price: 550000, where: '중기업체', lead: 5, f: '층마다 1일+지붕 1일' });
+  add('s-crane', S, G, '크레인·카고크레인', rigOf(m.n).crane[0], '일', m.n + 1, { price: rigOf(m.n).crane[1], where: '중기업체', lead: 5, f: '층마다 1일+지붕 1일' });
 }
 
 function concreteFrame(m, add) {
@@ -179,7 +180,7 @@ function concreteFrame(m, add) {
   add('c-support', S, G, '동바리 임대', '시스템 서포트 3개월', '㎡', formS, { price: 9000, labor: 7000, where: '가설재 임대', lead: 5, tip: '일찍 빼면 바닥이 처진다. 강도 확인 전엔 손대지 마.', f: `슬래브 ${num(slabA)}㎡` });
   add('c-tie', S, G, '플랫타이·웨지핀', '벽 두께용', '㎡', formW, { per: 30, ou: '봉지', price: 21000, where: '철물점', lead: 1, f: `거푸집 ${num(formW)}㎡÷30㎡` });
   add('c-spacer', S, G, '스페이서·결속선', '벽·슬래브 피복용', '㎡', formW + formS, { per: 40, ou: '봉지', price: 17000, where: '철물점', lead: 1, f: `거푸집 면적÷40㎡` });
-  add('c-pump', S, G, '콘크리트 펌프카', '32m급', '회', m.n + 1, { price: 600000, where: '중기업체', lead: 5, f: `층마다 1회+지붕 1회` });
+  add('c-pump', S, G, '콘크리트 펌프카', rigOf(m.n).pump[0], '회', m.n + 1, { price: rigOf(m.n).pump[1], where: '중기업체', lead: 5, f: `층마다 1회+지붕 1회` });
   add('c-waterstop', S, G, '지수재', '수팽창 고무 20×10', 'm', m.P, { waste: 5, per: 10, ou: '롤', price: 32000, labor: 2000, lead: 3, tip: '기초와 벽 이음으로 물 들어오는 길을 막는다.', f: `둘레 ${num(m.P)}m` });
   add('c-test', S, G, '콘크리트 강도시험', '공시체 제작·압축', '회', m.n + 2, { price: 90000, where: '품질시험기관', lead: 7, f: `타설 ${m.n + 2}회(기초·층·지붕)마다 1조` });
   add('c-insert', S, G, '매립 전선관·박스', 'CD관 16, 8각·4각 박스', '㎡', slabA + (rc ? ext : 0), { per: 25, ou: '식', price: 38000, labor: 1500, where: '전기자재상', lead: 2, f: `슬래브${rc ? '+벽' : ''} 면적÷25㎡` });

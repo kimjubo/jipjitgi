@@ -45,7 +45,7 @@ export function cut(rects, dir, at) {
 export function framing(d, i, roofType, sys) {
   const rc = sys === '철근콘크리트', brick = sys === '조적'; // RC는 안쪽 벽도 슬래브를 받치고, 0.5B 벽돌 칸막이는 못 받친다
   const f = d.floors[i], nx = d.floors[i + 1]?.rooms.length ? d.floors[i + 1] : null, bays = [], holes = [], bearing = new Set(f.walls.filter(w => w.ext).map(w => w.id));
-  if (nx) holes.push(...nx.rooms.filter(r => r.type === 'stairs' || r.type === 'void'));
+  if (nx) holes.push(...nx.rooms.filter(r => r.type === 'stairs' || r.type === 'lift' || r.type === 'void'));
   for (const r of f.rooms) {
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2, under = nx && inR(nx.rects, cx, cy), dir = r.w < r.h ? 'h' : 'v', span = Math.min(r.w, r.h);
     if (!rc && !under && !nx && (roofType === '외쪽' || roofType === '평지붕')) continue; // 천장 장선 없이 지붕틀이 바로 얹힘

@@ -1,5 +1,4 @@
 // 첫 화면의 집 그림. 1) 배경 없는 3D(분홍 위에 모형처럼) 2) renderThumb 3) SVG 입면. 앞 단계가 안 되면 다음으로 내려간다.
-import { ROOM_TYPES } from '../core/model.js';
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
 export const hasWebGL = () => { try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g; } catch { return false; } };
@@ -20,16 +19,6 @@ export function elevationSVG(p, d) {
   for (const f of d.floors) for (const w of f.walls) if (w.ext && w.face === 'S') for (const o of w.openings) if (o.kind !== 'open') {
     const X = w.a + o.off, Y = y(f.z0 + (o.sill || 0) + o.h);
     svg.append(el('rect', { x: X, y: Y, width: o.w, height: o.h, fill: o.kind === 'door' ? '#5c5f63' : '#cfe0ea', ...line })); if (o.kind === 'window' && o.w > 1000) svg.append(el('line', { x1: X + o.w / 2, x2: X + o.w / 2, y1: Y, y2: Y + o.h, ...line })); }
-  return svg;
-}
-
-/** 견본 비교용 작은 평면. 종이라서 늘 흰 바탕 */
-export function planSVG(d) {
-  const fs = d.floors.filter(f => f.rooms.length), gap = 1200, W = fs.reduce((s, f) => s + f.bbox.w, 0) + gap * (fs.length - 1), H = Math.max(...fs.map(f => f.bbox.h)), svg = el('svg', { viewBox: `-300 -300 ${W + 600} ${H + 600}`, role: 'img', 'aria-label': '평면 미리보기' }); let x = 0;
-  for (const f of fs) { const g = el('g', { transform: `translate(${x - f.bbox.x} ${-f.bbox.y})` }), k = Math.max(W, H) / 26;
-    for (const r of f.rooms) { g.append(el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, fill: ROOM_TYPES[r.type]?.color || '#e8e8e4', stroke: '#17181a', 'stroke-width': 90 })); const n = r.name.length > 4 ? r.name.replace(/[·\s].*$/, '') : r.name;
-      if (n.length * k < r.w * .95 && k * 1.3 < r.h) { const t = el('text', { x: r.x + r.w / 2, y: r.y + r.h / 2 + k * .36, 'text-anchor': 'middle', 'font-size': k, fill: '#17181a' }); t.textContent = n; g.append(t); } }
-    svg.append(g); x += f.bbox.w + gap; }
   return svg;
 }
 

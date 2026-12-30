@@ -4,20 +4,22 @@ import { saveFile, csv } from '../core/files.js';
 import { STAGES, stageOf } from '../data/stages.js';
 import { computeSchedule, summarize, orderPlan, alerts, toICS, startForGroundbreak, permitGuess, parseDay, dn, toDate, fresh, SOURCES, CHECKED_AT } from '../engine/schedule.js';
 import { gantt } from '../schedule/gantt.js';
+import { progressData, progressStrip, progressTab } from '../schedule/progress-view.js';
 import { openTask, addTask, finishTask, startTask, STATUS } from '../schedule/task-dialog.js';
 const wd = '일월화수목금토', md = d => `${d.getMonth() + 1}.${d.getDate()}(${wd[d.getDay()]})`, range = t => +t.start === +t.end ? md(t.start) : `${md(t.start)} ~ ${md(t.end)}`;
 
 export async function mount(root, ctx) {
-  const { store } = ctx, narrow = matchMedia('(max-width:700px)'); let computeBOQ = null;
+  const { store } = ctx, narrow = matchMedia('(max-width:700px)'); let computeBOQ = null, changeTotals = null;
   try { ({ computeBOQ } = await import('../engine/boq.js')); } catch (e) { console.warn('자재 목록 없음', e); }
+  try { ({ changeTotals } = await import('../team/changes.js')); } catch (e) { console.warn('설계변경 없음', e); }
   const ui = { tab: narrow.matches ? 'week' : 'gantt', zoom: 'week', closed: new Set(), crit: false, selected: null }; let tasks = [], orders = [], sum = null, scroll = null;
   const now = () => new Date(), set = fn => store.setExt('schedule', fn, fresh()), open = async id => { ui.selected = id; draw(); await openTask(ctx, tasks, orders, id); if (root.isConnected) draw(); };
 
-  const startF = field('준비 시작일', { type: 'date', id: 'sch-start' }), facts = h('dl.facts'), warnings = h('div.warns'), bar = h('div.bar'), stageBox = h('div.stagebox'), foot = h('div.foot');
+  const startF = field('준비 시작일', { type: 'date', id: 'sch-start' }), facts = h('dl.facts'), warnings = h('div.warns'), progBox = h('div'), bar = h('div.bar'), stageBox = h('div.stagebox'), foot = h('div.foot');
   const commit = () => { const v = startF.value(), cur = store.project.meta.startDate; if (!v || v === cur) return; if (parseDay(v) == null) return toast('날짜를 다시 봐', 'bad'); store.update(p => { p.meta.startDate = v; }, '공사 시작일'); };
   startF.input.addEventListener('blur', commit); startF.input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); }); startF.input.addEventListener('change', () => { if (!startF.input.matches(':focus')) commit(); });
   let pick; startF.input.addEventListener('change', () => { clearTimeout(pick); pick = setTimeout(commit, 900); }); // 달력에서 고른 경우
-  root.append(pageHead('공정표', null, btn('작업 추가', () => addTask(ctx, tasks), { icon: 'plus' }), btn('내보내기', exportFiles, { icon: 'down' })), h('div.top', h('div.startbox', startF, btn('착공일에 맞추기', fitStart, { kind: 'ghost' })), facts), warnings, bar, stageBox, foot);
+  root.append(pageHead('공정표', null, btn('작업 추가', () => addTask(ctx, tasks), { icon: 'plus' }), btn('내보내기', exportFiles, { icon: 'down' })), h('div.top', h('div.startbox', startF, btn('착공일에 맞추기', fitStart, { kind: 'ghost' })), facts), progBox, warnings, bar, stageBox, foot);
 
   async function fitStart() {
     const f = field('땅 파고 싶은 날', { type: 'date', value: sum ? fmt.iso(sum.groundbreak) : '', hint: '설계와 신고에 걸리는 날을 거꾸로 빼서 준비 시작일을 정해' });
@@ -40,15 +42,18 @@ export async function mount(root, ctx) {
     const old = stageBox.querySelector('.gantt'); if (old) scroll = [old.scrollLeft, old.scrollTop];
     compute(); const S = store.ext('schedule', fresh());
     if (!startF.input.matches(':focus')) startF.input.value = store.project.meta.startDate || fmt.iso(now());
-    if (!tasks.length) { facts.replaceChildren(); warnings.replaceChildren(); bar.replaceChildren(); foot.replaceChildren(); stageBox.replaceChildren(note('info', '방이 하나도 없어. 평면부터 그려.'), btn('평면 설계로', () => ctx.go('plan'), { kind: 'primary' })); return; }
+    if (!tasks.length) { facts.replaceChildren(); progBox.replaceChildren(); warnings.replaceChildren(); bar.replaceChildren(); foot.replaceChildren(); stageBox.replaceChildren(note('info', '방이 하나도 없어. 평면부터 그려.'), btn('평면 설계로', () => ctx.go('plan'), { kind: 'primary' })); return; }
     const f = (k, v, s) => h('div', h('dt', k), h('dd', v), s && h('small', s));
     facts.replaceChildren(f('땅 파는 날', fmt.date(sum.groundbreak)), f('사용승인', fmt.date(sum.approval), `공사 ${Math.round(sum.buildDays / 30.4 * 10) / 10}개월`), f('입주', fmt.date(sum.move), sum.slip > 0 ? `처음보다 ${sum.slip}일 늦음` : sum.slip < 0 ? `처음보다 ${-sum.slip}일 빠름` : sum.doneCount ? '계획대로' : null), f('완료', `${sum.doneCount}/${tasks.length}`));
     warnings.replaceChildren(...alerts(tasks).map(a => note(a.kind, a.text, a.fix === 'winter' && !S.avoidWinter && h('div', btn('겨울 콘크리트 피하기', () => { set(o => { o.avoidWinter = true; }); toast('콘크리트를 3월 이후로 미뤘어'); })))));
+    let change = null; try { change = changeTotals?.(store.ext('changes', { list: [] })); } catch (e) { console.warn(e); }
+    const prog = progressData({ tasks, records: S.records, today: now(), fixed: parseDay(store.project.meta.startDate) != null, change }); if (!prog.on && ui.tab === 'progress') ui.tab = narrow.matches ? 'week' : 'gantt';
+    progBox.replaceChildren(progressStrip(prog, { onOpen: open, onMore: ui.tab !== 'progress' && (() => { ui.tab = 'progress'; draw(); }) }));
     const due = orders.filter(o => !o.started && !S.orders[o.key] && dn(o.order) <= dn(now()) + 14).length;
-    bar.replaceChildren(segmented([...(narrow.matches ? [] : [['gantt', '간트']]), ['week', '이번 주'], ['list', '목록'], ['orders', `자재 주문${due ? ` ${due}` : ''}`]], ui.tab, v => { ui.tab = v; draw(); }, '보기'),
+    bar.replaceChildren(segmented([...(narrow.matches ? [] : [['gantt', '간트']]), ['week', '이번 주'], ['list', '목록'], ['orders', `자재 주문${due ? ` ${due}` : ''}`], ...(prog.on ? [['progress', '공정률']] : [])], ui.tab, v => { ui.tab = v; draw(); }, '보기'),
       ...(ui.tab === 'gantt' ? [segmented([['month', '월'], ['week', '주'], ['day', '일']], ui.zoom, v => { ui.zoom = v; scroll = null; draw(); }, '확대'), btn('오늘', () => stageBox.querySelector('.gantt')?.goto(dn(now())), { kind: 'ghost' }), btn(ui.closed.size ? '모두 펼치기' : '모두 접기', () => { ui.closed = ui.closed.size ? new Set() : new Set(STAGES.map(s => s.id)); draw(); }, { kind: 'ghost' })] : []),
       ...(['gantt', 'list'].includes(ui.tab) ? [h('label.only', h('input', { type: 'checkbox', checked: ui.crit, onchange: e => { ui.crit = e.target.checked; draw(); } }), '주공정만')] : []));
-    if (ui.tab === 'gantt') drawGantt(); else stageBox.replaceChildren(({ week: weekView, list: listView, orders: orderView })[ui.tab](S)); drawFoot(S);
+    if (ui.tab === 'gantt') drawGantt(); else stageBox.replaceChildren(({ week: weekView, list: listView, orders: orderView, progress: () => progressTab(prog) })[ui.tab](S)); drawFoot(S);
   }
   function drawGantt() {
     const g = gantt({ tasks, orders, today: dn(now()), climate: store.project.site.climate, zoom: ui.zoom, closed: ui.closed, onlyCritical: ui.crit, selected: ui.selected, onOpen: open, onToggle: id => { ui.closed.has(id) ? ui.closed.delete(id) : ui.closed.add(id); draw(); } });

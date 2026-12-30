@@ -27,3 +27,4 @@
 /* 화면 틀이 .view 안에 .view로 겹쳐 여백이 두 배가 되는 것 막기 */
 .view.v-materials .view.v-materials{padding:0;max-width:none}
 @media(max-width:560px){.v-materials .m-search{flex-basis:100%}.v-materials .m-tools>select{flex:1 1 140px}}
+.v-materials.m-export{display:grid;gap:24px}.v-materials.m-export h4{font-size:17px}.v-materials.m-export p{margin:4px 0 12px;color:var(--mute)}.v-materials.m-export .m-hint{margin:10px 0 0;padding:0}.v-materials.m-export .m-hint:empty{display:none}

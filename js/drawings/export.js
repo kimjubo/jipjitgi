@@ -1,7 +1,11 @@
-// 도면 내보내기: SVG 한 장, PDF 묶음(A3). DXF는 dxf.js. 외부 통신 없음.
+// 도면 내보내기: SVG 한 장, PDF 묶음(A3). DXF는 dxf.js, IFC·엑셀은 js/export/. 외부 통신 없음.
 // 한글: SVG를 그림으로 바꾸면 웹폰트가 빠진다. 그래서 선·면은 그림으로, 글자는 화면에서 잰 자리에 캔버스로 직접 찍는다.
 import { h } from '../core/ui.js';
 export { planDXF, checkDXF, primsSVG } from './dxf.js';
+/** 3D 모델(IFC4) → {text, stats, skipped}. 창을 열 때만 읽는다 */
+export const makeIFC = async (project, d) => (await import('../export/ifc.js')).buildIFC(project, d);
+/** 공사비 내역서(엑셀) → {blob, totals} */
+export const makeBook = async (project, d) => (await import('../export/book.js')).buildBook(project, d);
 
 const NS = 'http://www.w3.org/2000/svg', FONT = '"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 /** 시트의 svg 문자열 → 안전한 <svg> 엘리먼트(스크립트·이벤트·외부 참조 제거). 깨진 SVG면 오류를 던진다 */

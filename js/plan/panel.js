@@ -1,9 +1,11 @@
 // 오른쪽(모바일은 아래) 설정판: 고른 것 / 추가 / 집 전체. 점검판은 review-panel.js
-import { ROOM_TYPES } from '../core/model.js';
+import { ROOM_TYPES, MAX_FLOORS } from '../core/model.js';
 import { h, btn, field, fmt, note } from '../core/ui.js';
 import { innerRect, doorSwing } from '../drawings/plan-parts.js';
 import * as G from './geom.js';
 import { drawPalette } from './palette.js';
+import { addLift, removeLift } from './lift.js';
+import { LIFT, isLift } from '../engine/lift.js';
 const mm = (label, id, value, onchange, more = {}) => field(label, { type: 'number', id, value: Math.round(value), step: 100, inputmode: 'numeric', suffix: 'mm', onchange: v => { if (Number.isFinite(v)) onchange(v); }, ...more });
 const color = t => h('i.sw', { style: { background: ROOM_TYPES[t]?.color || 'var(--panel2)' } });
 /** 넓이를 감 오게 */
@@ -17,13 +19,13 @@ export function propsPanel(ctx) {
   if (k?.kind === 'wall') return wallPanel(ctx, f, k);
   return floorPanel(ctx, d, f);
 }
-function roomPanel({ S, store, commit, select, stage }, d, f, r) {
+function roomPanel({ S, store, commit, select, stage, say = () => {} }, d, f, r) {
   const fi = S.floor, sys = store.project.house.system, I = innerRect(r, f), wallMode = S.mode === 'wall';
   const ed = (label, fn) => commit(label, fl => fn(fl[fi].rooms.find(q => q.id === r.id), fl));
   const size = (side, axis) => v => { v = Math.max(G.MIN, v); const h_ = axis === 'y', to = (h_ ? r.y : r.x) + v; commit('방 크기', fl => { if (S.push) { const e = side === 'E' ? ['v', r.x + r.w, r.y, r.y + r.h] : ['h', r.y + r.h, r.x, r.x + r.w]; G.pushWall(fl, fi, G.wallRun(fl[fi], ...e), to, sys); } else G.resizeRoom(fl, fi, r.id, side, { [axis]: to }, sys); }); };
   const has = kind => f.walls.some(w => w.rooms.includes(r.id) && w.openings.some(o => kind === 'window' ? o.kind === 'window' : o.kind !== 'window')), ext = f.walls.some(w => w.ext && w.rooms.includes(r.id));
   const add = (kind) => commit(kind === 'door' ? '문 추가' : '창 추가', fl => { const o = kind === 'door' ? G.autoDoor(fl[fi], r.id, sys) : G.autoWindow(fl[fi], r.id, sys); if (o) { fl[fi].openings.push(o); S.sel = { kind: 'open', id: o.id }; } });
-  const up = store.project.house.floors[fi + 1], upHas = up?.rooms.some(q => ['stairs', 'void'].includes(q.type) && G.overlap(q, r));
+  const up = store.project.house.floors[fi + 1], upHas = up?.rooms.some(q => (r.type === 'lift' ? ['lift'] : ['stairs', 'void']).includes(q.type) && G.overlap(q, r));
   return h('div.pn', h('div.pnh', color(r.type), h('h2', r.name)),
     h('p.big', fmt.m2(r.area), h('span', fmt.py(r.area)), h('small', feel(r.area))),
     h('div.two', field('이름', { id: 'pl-name', value: r.name, maxlength: 20, onchange: v => ed('방 이름', q => { q.name = v.trim() || ROOM_TYPES[q.type].label; }) }),
@@ -31,9 +33,11 @@ function roomPanel({ S, store, commit, select, stage }, d, f, r) {
       mm('가로', 'pl-w', r.w, size('E', 'x'), { min: G.MIN }), mm('세로', 'pl-h', r.h, size('S', 'y'), { min: G.MIN })),
     field('이웃 방 벽도 같이 밀기', { type: 'checkbox', id: 'pl-push', value: S.push, onchange: v => { S.push = v; } }),
     h('p.sub', `벽 두께를 뺀 실제 안쪽은 ${fmt.n(I.w)} × ${fmt.n(I.h)}mm. 가구는 이 크기에 맞춰.`),
-    h('div.row', r.type !== 'void' && btn(r.type === 'stairs' ? '벽 트기' : has('door') ? '문 하나 더' : '문 달기', () => add('door'), { icon: 'plus' }), ext && r.type !== 'void' && btn(has('window') ? '창 하나 더' : '창 달기', () => add('window'), { icon: 'plus' }),
+    h('div.row', r.type !== 'void' && btn(r.type === 'stairs' ? '벽 트기' : has('door') ? '문 하나 더' : '문 달기', () => add('door'), { icon: 'plus' }), ext && !['void', 'lift'].includes(r.type) && btn(has('window') ? '창 하나 더' : '창 달기', () => add('window'), { icon: 'plus' }),
       r.type === 'stairs' && up && !upHas && btn('위층에도 넣기', () => commit('위층 계단', fl => { fl[fi + 1].rooms.push({ ...r, id: r.id + 'u', name: '계단', area: undefined }); }), { icon: 'plus' })),
     r.type === 'stairs' && h('p.sub', `같은 자리에 겹친 위아래층 계단은 같이 움직여.${upHas ? '' : up ? ' 지금은 위층에 계단 칸이 없어.' : ''}`),
+    r.type === 'lift' && h('p.sub', `승강로야. 모든 층 같은 자리에 있어야 하고 겹친 층끼리 같이 움직여.${up && !upHas ? ' 지금은 위층에 칸이 없어.' : ''} 안쪽 ${fmt.n(LIFT.inner)}mm부터 3인승이 들어가. 바닥 밑으로 ${fmt.n(LIFT.pit)}mm 더 파고, 맨 위층은 바닥에서 ${fmt.n(LIFT.over)}mm 높이가 필요해. 제품마다 다르니 업체 도면으로 확정해.`),
+    r.type === 'lift' && h('div.row', store.project.house.floors.length > 1 && !store.project.house.floors.every(q => q.rooms.some(isLift)) && btn('모든 층에 맞추기', () => { const z = addLift(store.project); if (z.ok) commit('엘리베이터 넣기', fl => { fl.splice(0, fl.length, ...z.floors); S.sel = null; }); say(z.ok ? '모든 층에 맞췄어' : z.why); }, { icon: 'plus' }), btn('엘리베이터 빼기', () => { const z = removeLift(store.project); if (z.ok) commit('엘리베이터 빼기', fl => { fl.splice(0, fl.length, ...z.floors); S.sel = null; }); say(z.why); }, { icon: 'trash' })),
     h('details', h('summary', '자리를 숫자로'), h('div.two', mm('왼쪽에서', 'pl-x', r.x, v => commit('방 옮기기', fl => G.moveRoom(fl, fi, r.id, v - r.x, 0, sys))), mm('위에서', 'pl-y', r.y, v => commit('방 옮기기', fl => G.moveRoom(fl, fi, r.id, 0, v - r.y, sys))))),
     h('div.row.end', btn('복제', () => duplicate({ S, commit, stage }, r), { icon: 'copy' }), btn('방 지우기', () => remove({ S, store, commit, select }), { icon: 'trash', kind: 'danger' })), wallMode && h('p.sub', '벽 끌기 모드야. 방을 옮기려면 위에서 방 옮기기로 바꿔.'));
 }
@@ -84,11 +88,11 @@ function floorPanel({ S, store, commit, select, setTab, addFloor, removeFloor },
     h('div.row', btn('방·문·창 추가', () => setTab('add'), { icon: 'plus', kind: 'primary' })),
     h('details', { open: S.floorOpen, ontoggle: e => { S.floorOpen = e.target.open; } }, h('summary', '층 이름과 높이'), h('div.two', field('층 이름', { id: 'pl-fn', value: f.name, maxlength: 12, onchange: v => commit('층 이름', fl => { fl[S.floor].name = v.trim() || `${S.floor + 1}층`; }) }),
       mm('층고(바닥에서 위 바닥까지)', 'pl-fh', src.height, v => commit('층고', fl => { fl[S.floor].height = G.clamp(v, 2300, 6000); }), { min: 2300 }), mm('천장 높이', 'pl-fc', src.ceiling, v => commit('천장 높이', fl => { fl[S.floor].ceiling = G.clamp(v, 1800, fl[S.floor].height - 100); }), { min: 1800 }))),
-    h('div.row.end', btn('층 추가', addFloor, { icon: 'plus' }), many && btn(`${f.name} 지우기`, removeFloor, { icon: 'trash', kind: 'danger' })));
+    h('div.row.end', btn(d.floors.length < MAX_FLOORS ? `${d.floors.length + 1}층 올리기` : `${MAX_FLOORS}층이 끝`, () => addFloor(), { icon: d.floors.length < MAX_FLOORS ? 'plus' : 'info' }), many && btn(`${f.name} 지우기`, removeFloor, { icon: 'trash', kind: 'danger' })));
 }
 
 /* ---------- 추가 ---------- */
-export function addPanel(ctx) { return drawPalette(ctx); }
+export function addPanel(ctx) { const el = drawPalette(ctx); ctx.S.trace ? el.prepend(ctx.trace.panel()) : el.append(ctx.trace.panel()); return el; }
 
 /* ---------- 집 전체 ---------- */
 export const CHOICES = {

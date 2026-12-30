@@ -5,6 +5,7 @@ import { PYEONG } from '../core/model.js';
 import { STAGES } from '../data/stages.js';
 import { computeBOQ, applyPrices } from './boq.js';
 import { computeSchedule, summarize } from './schedule.js';
+import { LIFT, liftOf } from './lift.js';
 
 export const COST_AS_OF = '2026-12-30';
 /** ok:true = 검색으로 법령·공공기관 자료 내용을 확인. false = 2차 자료이거나 최신 값 확인 필요 */
@@ -26,11 +27,16 @@ export const SOURCES = [
   { text: '농촌주택개량사업: 신축 최대 2억 5천만원, 고정 연 2%(만 40세 미만 1.5%), 연면적 150㎡ 이하, 취득세 최대 280만원 감면. 2027년 공고는 군청에 확인', law: '2026년 평창군·이천시·제주시 공고 보도', url: 'https://www.shinailbo.co.kr/news/articleView.html?idxno=5065420', ok: true },
   { text: '땅 살 때 취득세: 농지 3%, 그 밖 4%. 여기에 농특세와 교육세를 더해 3.4%, 4.6%로 계산. 감면은 뺀 값', law: '지방세법 제11조', url: 'https://www.easylaw.go.kr/CSP/CnpClsMainBtr.laf?popMenu=ov&csmSeq=649&ccfNo=4&cciNo=3&cnpClsNo=2', ok: false },
   { text: '200㎡ 넘는 집은 건설사업자가 지어야 해', law: '건설산업기본법 제41조', url: 'https://www.law.go.kr/법령/건설산업기본법', ok: true },
+  { text: '엘리베이터 값(2~3층 주택용 약 3,500만원), 점검비, 검사 수수료는 언론·업계 공개값을 참고한 추정. 승강로 공사비는 공개값을 못 찾아 어림', law: '공식 고시가 아님. 업체 3곳 견적으로 바꿔', url: 'https://www.hapt.co.kr/news/articleView.html?idxno=169587', ok: false },
   { text: '설계비, 감리비, 구조 확인, 조사, 보험, 법무사, 도급사 관리비·이윤 비율', law: '공식 기준이 아닌 추정 대표값. 견적으로 바꿔', url: '', ok: false }
 ];
 
 /** 화면 설정(ext.budget)의 기본값. 매번 새 객체 */
 export const budgetInit = () => ({ mode: '', region: '', over: {}, later: [], contingency: null, invoice: 50, ohp: 15, rural: false, yard: false, reserveForest: false, ledger: [], loan: {} });
+
+/** 엘리베이터가 해마다 먹는 돈(원, 부가세 별도, 추정). 점검은 실제 평균 계약 월 99,200원 보도, 정기검사는 2년마다 약 13만원 공표값 참고 */
+export const LIFT_YEAR = { install: 260000, care: 1200000, insure: 50000, check: 65000, power: 120000 };
+export const liftYear = () => LIFT_YEAR.care + LIFT_YEAR.insure + LIFT_YEAR.check + LIFT_YEAR.power;
 
 const FARM = ['전', '답', '과수원'], METRO = /^\s*(서울|경기|인천)/;
 const won = n => Math.round(n).toLocaleString('ko-KR'), sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
@@ -76,14 +82,14 @@ export function computeCost(project, d, boq, over = {}) {
   };
   const V = { vat: true }, permit = gross > 100 && !(/관리지역|농림지역|자연환경보전지역/.test(s.zone) && gross < 200 && d.floors.length < 3 && s.district !== '지구단위계획구역' && !s.disaster);
   const convert = s.landCategory !== '대', wood = ['목구조', '경량철골'].includes(project.house.system);
-  const heat = project.house.finishes.heating || '', kw = /전기|히트펌프|지열/.test(heat) ? 10 : 5;
+  const heat = project.house.finishes.heating || '', lift = liftOf(d), kw = (/전기|히트펌프|지열/.test(heat) ? 10 : 5) + (lift ? LIFT.kw : 0), nf = d.floors.length, up = 1 + Math.max(0, nf - 2) * .4; // up=3층부터 구조계산이 커지는 몫
   const ins = Math.round(direct * .27), publicPrice = s.publicPrice > 0 ? s.publicPrice : (s.landPricePerM2 || 0) * .65, guess = s.publicPrice > 0 ? '' : '공시지가를 몰라서 시세의 65%로 가정. ';
   const farmUnit = Math.min(50000, publicPrice * (s.farmPromo ? .3 : .2)), forestUnit = (o.reserveForest ? 10840 : 8340) + Math.min(8340, publicPrice / 1000);
   let soft = [];
   if (live) soft = [
     make('design', '설계·감리', 'indirect', [
       ['design', '건축사 설계·인허가 대행', Math.max(8e6, gross * 12e4), `연면적 ${won(gross)}㎡ × 12만원, 최소 800만원. 추정`, 'prep', V],
-      ['struct', '구조 확인(구조계산)', wood ? 15e5 + Math.max(0, gross - 100) * 5000 : 25e5 + Math.max(0, gross - 100) * 8000, `${project.house.system} 소형주택 추정. 내진 확인서 포함인지 물어봐`, 'prep', V],
+      ['struct', '구조 확인(구조계산)', (wood ? 15e5 + Math.max(0, gross - 100) * 5000 : 25e5 + Math.max(0, gross - 100) * 8000) * up, `${project.house.system} ${nf > 2 ? `${nf}층 추정(층마다 40% 더). 구조기술사 계산으로 맡겨` : '소형주택 추정. 내진 확인서 포함인지 물어봐'}`, 'prep', V],
       permit ? ['super', '공사감리', Math.max(5e6, gross * 5e4), '허가 대상이라 감리 필요. ㎡당 5만원, 최소 500만원. 추정', 'frame', V]
         : ['super', '건축사 현장 점검 4회', 12e5, '신고 대상은 감리 의무가 없어. 기초, 골조, 단열, 준공 때 1회 30만원 추정. 초보면 빼지 마', 'frame', V],
       ['approve', '준공도면·사용승인 대행', 1e6, '추정. 설계 계약에 넣으면 따로 안 들어', 'approval', V]
@@ -96,8 +102,12 @@ export function computeCost(project, d, boq, over = {}) {
       s.landCategory === '임야' && ['forest', '대체산림자원조성비', forestUnit * area, `${won(forestUnit)}원/㎡(${o.reserveForest ? '보전산지' : '준보전산지'}, 2026년) × ${won(area)}㎡`, 'permit', { sure: s.publicPrice > 0 }],
       s.landCategory === '임야' && ['restore', '산지복구비 보증보험료', 5e5, '복구비를 맡기는 대신 보증보험으로. 추정', 'permit']
     ]),
+    lift && make('lift', '엘리베이터 검사·첫해 관리', 'indirect', [
+      ['lift-insp', '설치검사 수수료', LIFT_YEAR.install, '공동주택 6층 승객용 공표값 약 25만원을 참고한 추정. 제품값에 들었으면 0원', 'approval', V],
+      ['lift-first', '첫해 점검·보험', LIFT_YEAR.care + LIFT_YEAR.insure, `점검 월 10만원 × 12 + 책임보험 추정. 해마다 약 ${won(liftYear() / 1e4)}만원이 계속 들어(전기·정기검사 포함)`, 'approval', V]
+    ]),
     make('utility', '전기·수도·하수 부담금', 'indirect', [
-      ['kepco', '한전 시설부담금', 306000 + Math.max(0, kw - 5) * 121000, `계약전력 ${kw}kW 가정, 전봇대 연결. 땅속이면 5kW까지 58만 8천원. 200m보다 멀면 거리만큼 더`, 'civil', V],
+      ['kepco', '한전 시설부담금', 306000 + Math.max(0, kw - 5) * 121000, `계약전력 ${kw}kW 가정${lift ? `(엘리베이터 ${LIFT.kw}kW 포함)` : ''}, 전봇대 연결. 땅속이면 5kW까지 58만 8천원. 200m보다 멀면 거리만큼 더`, 'civil', V],
       s.water === '상수도' && ['water', '수도 시설분담금', 268000, '인천 15mm 사례. 수도사업소에 확인. 인입 공사비는 외부·부대에 있음', 'civil'],
       s.sewer === '공공하수도' && ['sewer', '하수도 원인자부담금', 2e6, '하루 버리는 물 양으로 계산. 지자체 단가 차이가 커서 추정. 면제인 곳도 있어', 'civil']
     ]),
@@ -113,7 +123,7 @@ export function computeCost(project, d, boq, over = {}) {
       ['tools', '공구 구입·대여', 12e5, '추정', 'site', V]
     ] : [['ohp', '일반관리비·이윤', direct * (+o.ohp || 0) / 100, `직접비의 ${o.ohp}%. 보통 10~20%로 부르지만 공식 기준은 아니야`, 'frame', { vat: !o.small }],
       ['running', '건축주 교통비·검수비', 2e5 * months, `공사 ${months}개월 × 20만원. 추정`, 'frame']])
-  ];
+  ].filter(Boolean);
   const indirect = sum(soft, g => g.amount), base = direct + indirect;
 
   /* 세금 */
@@ -136,7 +146,7 @@ export function computeCost(project, d, boq, over = {}) {
   const taxes = vat + tax.amount, before = direct + indirect + taxes, contingency = Math.round(before * o.contingency / 100);
   if (live) groups.push({ id: 'reserve', name: '예비비', kind: 'reserve', amount: contingency, withVat: contingency, items: [{ id: 'reserve', name: '예상 못 한 돈', amount: contingency, basis: `앞의 합계 × ${o.contingency}%`, stage: '', fixed: true }] });
   const total = before + contingency, landPrice = (s.landPricePerM2 || 0) * area, landRate = FARM.includes(s.landCategory) ? .034 : .046, landTax = landPrice * landRate;
-  return { groups, direct, material, labor, laborVat, indirect, taxes, vat, contingency, total, perPyeong: py ? total / py : 0, buildPerPyeong: py ? direct / py : 0, months,
+  return { groups, direct, material, labor, laborVat, indirect, taxes, vat, contingency, total, perPyeong: py ? total / py : 0, buildPerPyeong: py ? direct / py : 0, months, liftYear: lift ? liftYear() : 0,
     land: { price: landPrice, tax: landTax, rate: landRate, total: landPrice + landTax }, options: o };
 }
 

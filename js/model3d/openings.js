@@ -3,6 +3,7 @@ import { doorSwing } from '../drawings/plan-parts.js';
 import { ROOM_TYPES } from '../core/model.js';
 import { Geo, S, ST } from './geo.js';
 import { at, rbox } from './shell.js';
+import { onLift, liftDoorAt } from './lift.js';
 const N = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, K = 1 / 1000;
 const basis = w => { const h = w.dir === 'h', n = w.ext ? N[w.face] : h ? [0, 1] : [1, 0]; return { p: h ? [0, w.at] : [w.at, 0], dx: h ? 1 : 0, dy: h ? 0 : 1, nx: n[0], ny: n[1] }; };
 const slide = s => /미닫이|미서기|슬라이딩|포켓|연동|중문/.test(s || '');
@@ -10,7 +11,7 @@ const slide = s => /미닫이|미서기|슬라이딩|포켓|연동|중문/.test(
 export function buildOpenings(P, d, W) {
   const movers = [], snaps = [];
   for (const f of d.floors) for (const w of f.walls) for (const o of w.openings) { P.key = P.walls.of.get(w); const r = basis(w), c = w.dir === 'h' ? o.x : o.y, z = f.z0 + (o.sill || 0); for (const s of [-1, 1]) for (const zz of [z, z + o.h]) snaps.push({ p: at(r, c + s * o.w / 2, (w.ext ? 1 : 0) * w.thick / 2, zz), floor: f.index });
-    if (o.kind === 'window') windowAt(P, f, w, o, r, c, z, W); else if (o.kind === 'door') doorAt(P, f, w, o, r, c, W, movers); else openAt(P, f, w, o, r, c); }
+    if (o.kind === 'window') windowAt(P, f, w, o, r, c, z, W); else if (o.kind === 'door' && onLift(f, w)) liftDoorAt(P, f, w, o, r, c, movers); else if (o.kind === 'door') doorAt(P, f, w, o, r, c, W, movers); else openAt(P, f, w, o, r, c); }
   P.key = null; return { movers, snaps };
 }
 /** 네모 틀 */

@@ -1,9 +1,10 @@
 // 시공 매뉴얼 계산부(DOM 없음). 단계 거르기, 기록 키, 진행률, 내 집 숫자, 자재 짝짓기, 검색, CSV.
 import { fmt } from '../core/ui.js';
+import { hasLift } from '../engine/lift.js';
 import { systemLayers, SYSTEMS, ROOM_TYPES } from '../core/model.js';
 
-/** ext.build 저장 모양. steps[key]=완료 시각, insp[key]={r:'pass'|'fail'|'', memo, at, log:[{r,at}]}. key는 '단계/id' 또는 '단계/질문' */
-export const init = () => ({ stage: '', steps: {}, insp: {} });
+/** ext.build 저장 모양. steps[key]=완료 시각, insp[key]={r:'pass'|'fail'|'', memo, at, log:[{r,at}]}. key는 '단계/id' 또는 '단계/질문'. clash[id]={ok:'yes'|'na', at, memo}=공종 부딪힘 */
+export const init = () => ({ stage: '', steps: {}, insp: {}, clash: {} });
 export const arr = v => v == null ? [] : Array.isArray(v) ? v : [v];
 export const fits = (x, sys) => !x.system || arr(x.system).includes(sys);
 export const stepKey = (stage, s) => `${stage}/${s.id || s.title}`;
@@ -12,6 +13,7 @@ export const inspKey = (stage, q) => `${stage}/${q.id || q.q}`;
 // 매뉴얼에는 모든 마감이 다 있다. 우리 집에 확실히 없는 것만 뺀다. [제목·질문 정규식, (집, 유도값, 마감) → 우리 집 것인가]
 const flat = d => d.roofs.some(r => r.type === '평지붕'), pitched = d => d.roofs.some(r => r.type !== '평지붕');
 const ONLY = [
+  [/^엘리베이터/, p => hasLift(p)],
   [/\(2층집\)|^계단|난간이 튼튼/, (p, d) => d.floors.length > 1], [/평지붕|^난간벽|배수구가 둘/, (p, d) => flat(d)], [/^금속지붕/, (p, d, F) => pitched(d) && !/슁글|기와/.test(F.roof)], [/슁글/, (p, d, F) => pitched(d) && /슁글|기와/.test(F.roof)],
   [/^스타코/, (p, d, F) => /스타코|미장|드라이|스톤/.test(F.ext)], [/치장벽돌|벽돌 연결/, (p, d, F) => /벽돌/.test(F.ext) || p.house.system === '조적'], [/^사이딩/, (p, d, F) => !/스타코|미장|드라이|벽돌/.test(F.ext)],
   [/^정화조/, p => !/공공/.test(p.site.sewer)], [/^공공하수도/, p => /공공/.test(p.site.sewer)], [/^페인트/, (p, d, F) => /페인트|도장/.test(F.wall)]
@@ -94,13 +96,14 @@ export function stepItems(step, items) {
 export const qtyText = it => `${fmt.n(it.orderQty, 1)}${it.orderUnit}` + (it.orderUnit !== it.unit ? ` (실제 ${fmt.n(it.qty, 1)}${it.unit})` : '');
 
 /** 띄어 쓴 낱말이 모두 들어 있는 것만. 제목에 있으면 위로 */
-export function search(query, mans, order, defects = []) {
+export function search(query, mans, order, defects = [], clashes = []) {
   const ws = query.trim().toLowerCase().split(/\s+/).filter(Boolean), out = []; if (!ws.length) return out;
   const add = (o, title, ...texts) => { const t = title.toLowerCase(), body = texts.flat(9).filter(Boolean).join(' '), all = t + ' ' + body.toLowerCase(); if (!ws.every(w => all.includes(w))) return;
     const at = body.toLowerCase().indexOf(ws.find(w => body.toLowerCase().includes(w)) ?? '\0'), from = Math.max(0, at - 24); out.push({ ...o, title, score: ws.filter(w => t.includes(w)).length, text: (from ? '…' : '') + body.slice(from, from + 96) + (body.length > from + 96 ? '…' : '') }); };
   for (const id of order) { const m = mans[id]; if (!m) continue;
     m.steps.forEach(s => add({ kind: '순서', stage: id, key: s.key }, s.title, s.how, s.spec, s.tip, s.mistake, s.stop)); m.inspect.forEach(q => add({ kind: '검측', stage: id, key: q.key }, q.q, q.how, q.pass));
     m.faq.forEach((f, i) => add({ kind: '질문', stage: id, key: 'faq' + i }, f.q, f.a)); m.tools.forEach(t => add({ kind: '도구', stage: id, key: 'tools' }, t.name, t.use)); m.safety.forEach(s => add({ kind: '안전', stage: id, key: 'safety' }, s)); }
+  clashes.forEach(c => add({ kind: '부딪힘', stage: c.stage, key: c.key }, c.title, c.check, c.risk, c.who));
   defects.forEach(x => add({ kind: '하자', key: x.id }, x.title, x.signs, x.causes, x.check, x.fix));
   return out.sort((a, b) => b.score - a.score);
 }

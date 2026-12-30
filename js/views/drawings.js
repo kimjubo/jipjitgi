@@ -1,7 +1,7 @@
 // 설계도면 화면: 도면목록 + 종이 한 장(확대·끌기·재기·메모) + 내보내기
 import { h, btn, icon, modal, confirmBox, toast, note, fmt, segmented } from '../core/ui.js';
 import { saveFile, copy } from '../core/files.js';
-import { parseSheet, sheetSVG, exportPDF, planDXF, checkDXF, primsSVG, safeName } from '../drawings/export.js';
+import { parseSheet, sheetSVG, exportPDF, planDXF, checkDXF, primsSVG, safeName, makeIFC, makeBook } from '../drawings/export.js';
 import { fallbackSheets } from '../drawings/dxf.js';
 import { legendBody } from '../drawings/legend.js';
 
@@ -148,10 +148,26 @@ export function mount(root, ctx) {
       dx.replaceChildren(fl.length > 1 ? segmented([...fl.map(f => [f.id, f.name]), ['*', '모든 층 나란히']], dxFloor, x => { dxFloor = x; drawDX(); }, '층') : h('span'), h('div.dxgrid', view, h('div', h('b', bad ? `문법 검사 ${bad}건 문제` : '문법 검사 통과'), h('ul.checks', res.map(c => h('li' + (c.ok ? '' : '.bad'), icon(c.ok ? 'check' : 'x', 16), h('span', c.title, h('small', c.value))))))),
         btn(`${fn} DXF 저장`, () => saveFile(`${base}_${safeName(fn)}_평면.dxf`, r.text, 'application/dxf'), { icon: 'down', disabled: bad > 0 }));
     }
-    drawOpt(); drawDX();
-    modal({ title: '내보내기', wide: true, body: h('div.export', h('section', h('h3', 'PDF 묶음'), h('p', '인쇄·전달용. A3 실제 크기. 인쇄할 때 배율 100%로.'), opt, h('div.row', go), out),
-      h('section', h('h3', 'CAD 평면(DXF)'), h('p', '건축사가 바로 이어 그리는 파일. 1단위=1mm, 레이어는 벽 WALL, 창·문 OPENING, 글자 TEXT, 치수 DIM, 중심선 CENTER. CAD가 단위를 물으면 mm를 골라. 계단 디딤판과 가구는 빠져 있어.'), dx, h('p.src', '검사는 파일을 다시 읽어 R12 문법과 집 모델을 대조한 것. 네 CAD 프로그램에서 실제로 열리는지는 한 번 열어 봐.')),
-      h('section', h('h3', '지금 보는 도면(SVG)'), h('p', '확대해도 안 깨지는 그림 파일. 일러스트레이터·웹브라우저용.'), h('div.row', btn(`${cur.no} SVG 저장`, () => { try { saveFile(`${base}_${safeName(cur.no + '_' + cur.title)}.svg`, sheetSVG(cur), 'image/svg+xml'); } catch (e) { toast(e.message, 'bad'); } }, { icon: 'down' })))) }).then(() => busy?.abort());
+    const ifc = h('div.made', h('p', '만드는 중')), book = h('div.made');
+    async function drawIFC() {
+      try {
+        const r = await makeIFC(store.project, store.derived), s = r.stats, n = (k, v) => `${k} ${fmt.n(v)}`;
+        ifc.replaceChildren(h('p', `들어간 것: ${[n('층', s.storeys), n('벽', s.walls), n('문', s.doors), n('창', s.windows), n('방', s.spaces)].join(', ')}, 그리고 기초·바닥·지붕.`), r.skipped.length ? note('warn', `벽 위에 없어서 빠진 창·문: ${r.skipped.join(', ')}`) : '',
+          btn('IFC 저장', () => saveFile(`${base}_모델.ifc`, r.text, 'application/x-step'), { icon: 'down' }));
+      } catch (e) { console.error(e); ifc.replaceChildren(note('warn', '3D 모델 파일을 못 만들었어. PDF와 DXF는 그대로 쓸 수 있어.')); }
+    }
+    const bookB = btn('엑셀 저장', async () => {
+      bookB.disabled = true;
+      try { const r = await makeBook(store.project, store.derived); await saveFile(`${base}_공사비내역.xlsx`, r.blob, r.blob.type); book.replaceChildren(h('p', `합계 ${fmt.won(r.totals.total)}. 예산 화면 총액과 같은 값.`)); }
+      catch (e) { console.error(e); book.replaceChildren(note('warn', `엑셀 파일을 못 만들었어. ${e.message}`)); } finally { bookB.disabled = false; }
+    }, { icon: 'down' });
+    drawOpt(); drawDX(); drawIFC();
+    modal({ title: '내보내기', wide: true, body: h('div.export', h('section', h('h3', 'PDF 묶음'), h('p', '누구에게나 보낼 때, 인쇄할 때. A3 실제 크기라 배율 100%로 뽑아.'), opt, h('div.row', go), out),
+      h('section', h('h3', 'CAD 평면(DXF)'), h('p', '건축사가 CAD에서 평면을 바로 이어 그릴 때. 1단위=1mm, 레이어는 벽 WALL, 창·문 OPENING, 글자 TEXT, 치수 DIM, 중심선 CENTER. CAD가 단위를 물으면 mm를 골라. 계단 디딤판과 가구는 빠져 있어.'), dx, h('p.src', '검사는 파일을 다시 읽어 R12 문법과 집 모델을 대조한 것. 네 CAD 프로그램에서 실제로 열리는지는 한 번 열어 봐.')),
+      h('section', h('h3', '3D 모델(IFC)'), h('p', '건축사가 BIM 프로그램(3D로 설계하는 프로그램)에서 집 모양을 열어 볼 때. 벽·문·창·방이 이름과 치수를 가진 채로 들어가. 길이는 mm.'), ifc,
+        h('p.src', '형태 검토용이고 허가 도서가 아니야. 계단 디딤판, 뼈대, 엘리베이터 기계와 피트, 가구, 전기·설비는 빠져 있어. 파일 형식(IFC4) 검사는 했지만 BIM 프로그램마다 읽는 방식이 달라. 넘기기 전에 받을 사람에게 열리는지 물어봐.')),
+      h('section', h('h3', '공사비 내역서(엑셀)'), h('p', '업체와 단가를 맞출 때. 요약, 공종별 내역, 자재 주문표 세 장. 노란 칸의 단가를 고치면 합계가 따라 바뀌어.'), h('div.row', bookB), book),
+      h('section', h('h3', '지금 보는 도면(SVG)'), h('p', '인테리어·디자인 쪽에서 그림을 손볼 때. 확대해도 안 깨져.'), h('div.row', btn(`${cur.no} SVG 저장`, () => { try { saveFile(`${base}_${safeName(cur.no + '_' + cur.title)}.svg`, sheetSVG(cur), 'image/svg+xml'); } catch (e) { toast(e.message, 'bad'); } }, { icon: 'down' })))) }).then(() => busy?.abort());
   }
 
   /* ---------- 손가락·마우스·자판 ---------- */

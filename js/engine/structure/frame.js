@@ -3,7 +3,7 @@ import { ROOM_TYPES, unionRects } from '../../core/model.js';
 import { LIVE, beam, deadLoads, n, overlap, pickHeader, pickJoist, roofSnow, stud, sum, SIZES } from './base.js';
 
 const rows = r => ({ x: r.x, y: r.y, w: r.w, h: r.h });
-const solid = r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs';
+const solid = r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs' && r.type !== 'lift';
 
 /** 조적: 0.5B 칸막이는 바닥판을 못 받친다. 방 가운데를 지나는 두 방향에서 바깥벽 사이 거리 중 짧은 쪽을 경간으로 본다 */
 function brickSpan(f, r) {
@@ -14,7 +14,7 @@ function brickSpan(f, r) {
 export function covers(p, d) {
   return d.floors.map((f, i) => f.rooms.map(r => {
     const up = d.floors[i + 1], over = up ? sum(up.rooms.filter(solid), q => overlap(r, q)) : 0, hole = up ? sum(up.rooms.filter(q => !solid(q)), q => overlap(r, q)) : 0, A = r.w * r.h;
-    const kind = r.type === 'stairs' && hole >= over && up ? 'open' : over > A * .02 ? 'floor' : up && hole > A * .5 ? 'open' : !up && d.mainRoof?.type !== '평지붕' ? 'roof' : 'flat';
+    const kind = ['stairs', 'lift'].includes(r.type) && hole >= over && up ? 'open' : over > A * .02 ? 'floor' : up && hole > A * .5 ? 'open' : !up && d.mainRoof?.type !== '평지붕' ? 'roof' : 'flat';
     return { room: r, kind, over, short: Math.min(r.w, r.h), long: Math.max(r.w, r.h), axis: r.w <= r.h ? 'x' : 'y', ...(p.house.system === '조적' ? brickSpan(f, r) : {}) };
   }));
 }

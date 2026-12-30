@@ -4,9 +4,11 @@
 import { ROOM_TYPES, roofInsul } from '../core/model.js';
 import { LW, AREA, C, sheet, line, rect, poly, text, dimH, dimV, dimChain, scaleBar, hatch, viewTitle, pickScale, sectionCuts, table } from './frame.js';
 import { layers, floorStack, stackT, sysOf, isFrame, nf, nt } from './details/common.js';
-import { facade, heightMarks, ground, axisBubbles, openingFace, entrySteps, breaks, topZ, extent, VIEWS, ROOF_FIN, FASCIA } from './elevations.js';
+import { facade, heightMarks, ground, axisBubbles, openingFace, entrySteps, breaks, towerTop, extent, VIEWS, ROOF_FIN, FASCIA } from './elevations.js';
 import { stairProfile, stairSheet } from './section/stairs.js';
 import { wallSheet } from './section/wall.js';
+import { liftCut, liftSheet } from './section/lift.js';
+import { liftOf, liftShafts } from '../engine/lift.js';
 import { roofFrame, joist, header, pitchOf } from './sys/struct-calc.js';
 
 /** 구조 치수(대표값). 상세도 D-101·물량표와 같은 가정 */
@@ -30,7 +32,7 @@ export function drawSection(project, d, cut, T, B = build(project, d)) {
   const box = (u, z, w, h, o = {}) => { const q = { x: X(Math.min(u, u + w)), y: Y(z + h), w: Math.abs(w) * k, h: h * k }; return rect(q.x, q.y, q.w, q.h, { fill: o.fill || '#fff', w: o.w ?? LW.thin }) + (o.h ? hatch(q, o.h, { gap: o.gap, w: o.hw || 0.07, color: '#555' }) : ''); };
   const xy = u => axis === 'x' ? [c, u] : [u, c], perp = axis === 'x' ? 'h' : 'v', main = d.mainRoof, last = d.floors.length - 1, info = { rooms: [] };
   const floors = d.floors.map(f => ({ f, sp: spans(f.rects, axis, c), walls: f.walls.filter(w => w.dir === perp && c > w.a && c < w.b) }));
-  const hole = r => !!ROOM_TYPES[r.type]?.noArea || r.type === 'stairs'; // 윗층 바닥이 없는 방
+  const hole = r => !!ROOM_TYPES[r.type]?.noArea || r.type === 'stairs' || r.type === 'lift'; // 윗층 바닥이 없는 방
   const noFloor = f => spans(f.rooms.filter(hole), axis, c);
   const roofUnder = (r, u) => r.zAt(...xy(u)) - B.deckT * Math.hypot(1, r.pitch); // 서까래(슬래브) 밑면
   const pitchedTop = i => i === last && main && main.type !== '평지붕';
@@ -49,7 +51,7 @@ export function drawSection(project, d, cut, T, B = build(project, d)) {
     if (g) s += `<g opacity="0.5">${g}</g>`;
     if (r.type === 'stairs' && i < last) { const q = stairProfile(project, d, f, r, cut, T); s += q.svg; if (q.arr) { const [p, e] = q.arr; let z = d.floors[i + 1].z0; for (const l of B.st1) { s += box(p, z - l.t, e - p, l.t, { w: LW.hair }); z -= l.t; } s += box(p, z - B.joist, e - p, B.joist, { h: B.frame ? 'wood' : 'concrete', gap: B.frame ? 1.2 : 2, w: LW.main }); } }
     const mid = (a + b) / 2, w = (b - a) * k, z = f.z0 + (open ? 1000 : 1250); info.rooms.push({ name: r.name, mid });
-    if (w > 6) { s += text(X(mid), Y(z), r.name, { size: w < 14 ? 2.1 : 2.8, bold: true, bg: true }); if (w > 21 && !open && !(r.type === 'stairs' && i < last)) s += text(X(mid), Y(z) + 3.6, `천장 높이 ${nf(f.ceiling)}`, { size: 2.1, bg: true }); }
+    if (w > 6 && r.type !== 'lift') { s += text(X(mid), Y(z), r.name, { size: w < 14 ? 2.1 : 2.8, bold: true, bg: true }); if (w > 21 && !open && !(r.type === 'stairs' && i < last)) s += text(X(mid), Y(z) + 3.6, `천장 높이 ${nf(f.ceiling)}`, { size: 2.1, bg: true }); }
   }));
 
   /* 3. 기초 */
@@ -123,9 +125,10 @@ export function drawSection(project, d, cut, T, B = build(project, d)) {
     if (!z) return; const u = w.at + sg * (B.S.x0 - B.L[0].x0 - w.thick / 2), e = w.at + sg * (w.thick / 2 + 12), q = { x: Math.min(X(u), X(e)) + 0.05, y: Y(z[0] + z[1]) + 0.18, w: Math.abs(e - u) * k - 0.1, h: z[1] * k - 0.36 };
     s += rect(q.x, q.y, q.w, q.h, { fill: '#fff', stroke: 'none' }) + hatch(q, 'concrete', { gap: 2, w: 0.07, color: '#555' }); }));
 
+  const shafts = liftShafts(d).filter(q => axis === 'x' ? c > q.x && c < q.x + q.w : c > q.y && c < q.y + q.h);
   /* 6. 바닥 난방층·천장(방마다 벽 안쪽에서 안쪽까지) */
   floors.forEach(({ f, sp, walls }, i) => f.rooms.filter(r => axis === 'x' ? c > r.x && c < r.x + r.w : c > r.y && c < r.y + r.h).forEach(r => {
-    const a = axis === 'x' ? r.y : r.x, b = a + (axis === 'x' ? r.h : r.w), wt = v => { const w = walls.find(w => Math.abs(w.at - v) < 1); return w ? w.thick / 2 : 0; }, p = a + wt(a), q = b - wt(b), t = ROOM_TYPES[r.type] || {};
+    const a = axis === 'x' ? r.y : r.x, b = a + (axis === 'x' ? r.h : r.w), wt = v => { const w = walls.find(w => Math.abs(w.at - v) < 1); return w ? w.thick / 2 : 0; }, p = a + wt(a), q = b - wt(b), t = ROOM_TYPES[r.type] || {}; if (r.type === 'lift') return;
     if (!(i && hole(r))) { let z = f.z0; for (const l of i ? B.st1 : B.st0) { s += box(p, z - l.t, q - p, l.t, { h: l.h === 'gravel' ? null : l.h, gap: l.h === 'insul' ? 1.4 : 0.7, w: LW.hair, fill: l.h === 'gravel' ? '#eee' : '#fff' });
       if (l.pipe && r.type !== 'stairs') for (let u = p + 120; u < q - 40; u += 200) s += `<circle cx="${X(u).toFixed(2)}" cy="${Y(z - l.t + 15).toFixed(2)}" r="0.2" fill="#c0392b"/>`; z -= l.t; }
       s += line(X(p), Y(f.z0), X(q), Y(f.z0), { w: LW.main }); }
@@ -152,6 +155,7 @@ export function drawSection(project, d, cut, T, B = build(project, d)) {
       s += box(e, zl - 15, g * 25, z(e) - zl + 20, { fill: '#999', w: LW.thin }); const rise = z(e + g * 50) - z(e); if (B.frame && rise >= -1 && Math.abs(f - e) > 60) s += box(Math.min(e, f), zl - 12, Math.abs(f - e), 12, { fill: '#ddd', w: LW.thin }); });
     if (main.type !== '외쪽') { const m = us.reduce((p, u) => z(u) > z(p) ? u : p, us[0]); const mid = us.filter(u => Math.abs(z(u) - z(m)) < 1); if (mid.length === 1 && m > a && m < b && B.frame) s += box(m - 45, un(m) - 60, 90, 300, { h: 'wood', gap: 0.7, w: LW.main }); } // 용마루보
   });
+  shafts.forEach(q => { s += liftCut(q, axis, T, B.ST); });
   return { svg: s, info };
 }
 /** 이 외벽 위에 평지붕 난간벽이 있는가 */
@@ -177,7 +181,7 @@ function layerTable(project, d, B, x, y, w) {
 
 export function sheets(project, d) {
   if (!d.footprint.length) return [];
-  const B = build(project, d), cuts = sectionCuts(d), top = topZ(d) + 100, low = B.depth + 250, out = [], LEFT = 22, RIGHT = 46, TAB = 52, UNDER = 32, list = [40, 50, 60, 80, 100, 150, 200, 300];
+  const B = build(project, d), cuts = sectionCuts(d), top = towerTop(d) + 100, low = B.depth + 250, out = [], LEFT = 22, RIGHT = 46, TAB = 52, UNDER = 32, list = [40, 50, 60, 80, 100, 150, 200, 300];
   const long = d.floors[0].bbox.w >= d.floors[0].bbox.h ? 'B' : 'A';
   const notes = [
     '자른 자리는 1층 평면도의 A·B 표시와 같다. 굵은 선이 잘린 면, 가는 선은 뒤에 보이는 것.',
@@ -207,5 +211,6 @@ export function sheets(project, d) {
   });
   if (d.mainRoof) out.push(wallSheet(project, d, B, 'A-403'));
   const st = d.floors.slice(0, -1).map(f => ({ f, r: f.rooms.find(r => r.type === 'stairs') })).find(q => q.r); if (st) out.push(stairSheet(project, d, st.f, st.r, B, 'A-404'));
+  const lift = liftOf(d); if (lift) out.push(liftSheet(project, d, lift, B, 'A-405'));
   return out;
 }

@@ -7,6 +7,7 @@ import { buildRoofs } from './roof.js';
 import { buildFrame } from './frame.js';
 import { buildStairs, buildFurniture } from './interior.js';
 import { buildContext } from './context.js';
+import { buildLift } from './lift.js';
 import { wallPieces, lowered, buildCut, trim } from './cut.js';
 const NOCAST = new Set(['glass', 'lamp', 'bound', 'field', 'grass', 'hill', 'hill2', 'asphalt', 'line']), CUT = new Set(['wallskin', 'wallcore', 'wallint', 'finish', 'opening', 'trim', 'frame', 'wall', 'hung']), LOWS = new Set(['curb', 'prop']), OUT = new Set(['ground', 'road', 'path', 'bound', 'trees', 'people', 'neighbors', 'hills']);
 
@@ -14,7 +15,7 @@ export function buildHouse(project, d, mats, { lite = false } = {}) {
   const pieces = wallPieces(d), P = new Parts(pieces), Q = new Parts(), safe = (n, f) => { try { return f(); } catch (e) { console.error('3D ' + n, e); return null; } };
   const sh = safe('벽', () => buildShell(P, project, d)) || { porches: [], holes: [] }, op = sh.W && safe('창호', () => buildOpenings(P, d, sh.W)) || { movers: [], snaps: [] };
   if (sh.W) safe('지붕', () => buildRoofs(P, project, d, sh.W)); if (!lite && sh.W) safe('뼈대', () => buildFrame(P, project, d, sh.W, sh.holes));
-  const steps = safe('계단', () => buildStairs(P, d)) || []; safe('가구', () => buildFurniture(P, project, d)); const ctx = safe('둘레', () => buildContext(Q, project, d, sh.porches, lite)) || { center: [0, 0], radius: 15 };
+  if (sh.W) safe('엘리베이터', () => buildLift(P, d, sh.W)); const steps = safe('계단', () => buildStairs(P, d)) || []; safe('가구', () => buildFurniture(P, project, d)); const ctx = safe('둘레', () => buildContext(Q, project, d, sh.porches, lite)) || { center: [0, 0], radius: 15 };
   const root = new THREE.Group(), house = new THREE.Group(), around = new THREE.Group(); house.name = '집'; around.name = '둘레'; house.position.set(project.house.pos.x / 1000, 0, project.house.pos.y / 1000); root.add(house, around); root.updateMatrixWorld(true);
   const metas = [], solids = [], put = (list, g) => { for (const e of list) { if (e.geo.empty) continue; const m = new THREE.Mesh(e.geo.build()); m.name = `${e.part}${e.floor >= 0 ? e.floor + 1 : ''}`; g.add(m); metas.push({ mesh: m, geometry: m.geometry, cuts: e.geo.cuts, part: e.part, floor: e.floor, mats: e.mats }); } }, putSolids = (src, g) => { for (const e of src.solids.values()) if (!e.geo.empty) solids.push({ kind: e.kind, part: e.part, floor: e.floor, from: e.from, cuts: e.geo.cuts, geometry: e.geo.build(), parent: g }); };
   put(P.map.values(), house); put(Q.map.values(), around);

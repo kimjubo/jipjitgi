@@ -1,5 +1,5 @@
-// 시작 도우미 계산: 답 → 땅 값 채우기 + 견본 추천. DOM 없음.
-import { defaultProject, derive, PYEONG } from '../core/model.js';
+// 땅과 예산 답을 프로젝트에 적는 계산. DOM 없음.
+import { derive, PYEONG } from '../core/model.js';
 const clone = o => JSON.parse(JSON.stringify(o));
 /* 시·도 → 단열 지역(건축물의 에너지절약설계기준 지역 구분).
  * 확인일 2026-12-30: 별표 원문 표는 접속이 안 돼 대조하지 못했다. 그래서 화면에 "확인 필요"로 표시한다. */
@@ -14,9 +14,8 @@ export const REGIONS = {
 };
 export const REGION_ORDER = ['서울', '인천', '경기', '강원', '대전', '세종', '충북', '충남', '전북', '전남', '광주', '경북', '대구', '경남', '부산', '울산', '제주'];
 export function climateOf(a) { const r = REGIONS[a.sido]; return !r ? null : Array.isArray(r) ? r[+a.sub]?.[1] || null : r; }
-export const PY_BY_FAMILY = { 1: 15, 2: 20, 3: 25, 4: 30, 5: 35 }, BEDS_BY_FAMILY = { 1: 1, 2: 1, 3: 2, 4: 3, 5: 4 };
 export const GUESS_ZONE = '계획관리지역';
-export const blank = p => ({ family: 3, py: 25, floors: 0, budget: 0, sido: '', sub: '', zone: '', admin: p?.site.admin || '', sitePy: '', system: '목구조', pyTouched: false });
+export const blank = p => ({ budget: 0, sido: '', sub: '', zone: '', admin: p?.site.admin || '', sitePy: '', system: p?.house.system || '목구조' });
 
 /** 답을 프로젝트에 적는다(p 를 직접 고침). house 를 주면 평면도 바꾼다 */
 export function applyAnswers(p, a, house, M, today = new Date()) {
@@ -38,46 +37,3 @@ function center(p, M) {
 }
 export const beds = d => d.floors.flatMap(f => f.rooms).filter(r => r.type === 'bed' || r.type === 'master').length;
 export const baths = d => d.floors.flatMap(f => f.rooms).filter(r => r.type === 'bath').length;
-
-/** 모든 견본에 답을 적용해 기하까지 계산 */
-function candidates(base, a, M) {
-  const list = M.templates?.TEMPLATES?.length ? M.templates.TEMPLATES : [{ id: 'base', name: '기본 1층집', desc: '침실 2, 욕실 2, 남향 거실', house: defaultProject().house }], rows = [];
-  for (const t of list) try {
-    const p = clone(base); applyAnswers(p, a, t.house, M); const d = derive(p), py = d.areas.gross / PYEONG;
-    if (py) rows.push({ t, p, d, py, beds: beds(d), baths: baths(d), floors: d.floors.filter(f => f.rooms.length).length });
-  } catch (e) { console.warn('견본 계산 실패', t.id, e); }
-  return rows;
-}
-const needBeds = a => BEDS_BY_FAMILY[Math.min(5, a.family)] || 2;
-/** 답에 가까운 순서 */
-function rank(rows, a) {
-  const need = needBeds(a), score = r => Math.abs(r.py - a.py) / a.py * 100 + Math.max(0, need - r.beds) * 25 + Math.max(0, r.beds - need - 1) * 6 + (a.floors && r.floors !== a.floors ? 45 : 0);
-  return rows.map(r => [score(r), r]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
-}
-/** 시작 화면과 같은 계산으로 돈(원)과 공사 기간(개월). 못 구하면 null */
-function priced(r, M) {
-  if (r.cost !== undefined) return r;
-  r.cost = r.months = null;
-  try { const b = M.boq.computeBOQ(r.p, r.d); r.cost = M.cost.computeCost(r.p, r.d, M.boq.applyPrices ? M.boq.applyPrices(b, r.p.ext?.materials?.prices || {}) : b).total; } catch (e) { console.warn('견본 비용 실패', e); }
-  try { r.months = M.schedule.summarize(M.schedule.computeSchedule(r.p, r.d, { ignoreRecords: true })).buildDays / 30.4; } catch (e) { console.warn('견본 기간 실패', e); }
-  return r;
-}
-/** 질문 도중 쓰는 어림. near(a)=추천 1순위와 같은 견본 {t, py, cost, months}, within(a, won)=그 돈으로 되는 제일 큰 견본. 땅·뼈대 답이 바뀔 때만 다시 계산 */
-export function estimator(base, M) {
-  let key = '', rows = [];
-  const get = a => { const k = JSON.stringify([a.sido, a.sub, a.zone, a.admin, a.sitePy, a.system]); if (k !== key) { key = k; rows = candidates(base, a, M); } return rows; };
-  return { near: a => { const r = rank(get(a), a)[0]; return r ? priced(r, M) : null; },
-    within: (a, won) => get(a).filter(r => (!a.floors || r.floors === a.floors) && priced(r, M).cost && r.cost <= won).sort((x, y) => y.py - x.py)[0] || null };
-}
-
-/** 답에 맞는 견본 n개. [{t, p, d, py, beds, cost, months, fails, notes}] */
-export function recommend(base, a, M, n = 3) {
-  const need = needBeds(a);
-  return rank(candidates(base, a, M), a).slice(0, n).map(r => {
-    const { cost } = priced(r, M); let fails = []; try { fails = M.rules.checkRules(r.p, r.d).filter(x => x.status === 'fail'); } catch (e) { console.warn('견본 법규 실패', e); }
-    const notes = [], diff = Math.round(r.py - a.py);
-    if (Math.abs(diff) >= 2) notes.push(['info', `원한 크기보다 ${Math.abs(diff)}평 ${diff > 0 ? '커' : '작아'}`]); if (r.beds < need) notes.push(['warn', `침실이 ${need - r.beds}개 모자라`]); if (a.floors && r.floors !== a.floors) notes.push(['warn', `${r.floors}층이야`]);
-    if (a.budget && cost) notes.push(cost > a.budget ? ['warn', '예산 넘음', cost - a.budget] : ['ok', '예산 안']); if (fails.length) notes.push(['fail', `법규 위반 ${fails.length}개: ${fails[0].title}`]);
-    return { ...r, need, fails, notes };
-  });
-}

@@ -56,7 +56,7 @@ export function ondol(p, d) {
   s += sec(true, AREA.y + 54, '1층 방바닥(기초 위)');
   if (multi) s += sec(false, AREA.y + 173, '위층 방바닥');
   // 배관 깔기 그림: 실제 가장 큰 방
-  const rooms = d.floors.flatMap(f => f.rooms.filter(r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs')), big = rooms.reduce((a, r) => !a || r.area > a.area ? r : a, null);
+  const rooms = d.floors.flatMap(f => f.rooms.filter(r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs' && r.type !== 'lift')), big = rooms.reduce((a, r) => !a || r.area > a.area ? r : a, null);
   if (big) { const bx = multi ? 262 : AREA.x + 12, by = multi ? AREA.y + 12 : 160, mw = multi ? 70 : 104, mh = multi ? 78 : 86, k = Math.min(mw / big.w, mh / big.h), W = big.w * k, H = big.h * k, hl = (() => { try { return heatModel(p, d).flatMap(x => x.loops).filter(l => l.room === big || l.room.id === big.id); } catch { return []; } })(), len = hl.length ? hl.reduce((a, l) => a + l.len, 0) / 1000 : big.area / 0.2; let g = F.rect(bx, by, W, H, { w: LW.cut });
     // 왕복(가는 관과 오는 관이 나란히) 달팽이 배관
     const st = 200 * k, loop = off => { let a = bx + off, b = by + off, c = bx + W - off, e = by + H - off; const q = [[a, by + H + 5], [a, b]]; const D = st * 2; while (c - a > D && e - b > D) { q.push([c, b], [c, e], [a + D, e]); a += D; b += D; c -= D; e -= D; if (e - b < 0 || c - a < 0) break; q.push([a, b]); } return q; };

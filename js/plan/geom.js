@@ -10,7 +10,7 @@ export const findRoom = (floor, id) => floor.rooms.find(r => r.id === id);
 
 /** 방 추가 팔레트의 기본 크기(벽 중심선) */
 export const ROOM_SIZE = { living: [4800, 4200], kitchen: [3600, 3600], master: [3900, 4200], bed: [3300, 3600], bath: [1800, 2400], entry: [1800, 1800], hall: [1200, 3600], dress: [2100, 2400],
-  utility: [1800, 2400], study: [2700, 3000], stairs: [2100, 3600], storage: [1800, 1800], boiler: [1500, 1800], void: [3000, 3000], etc: [2400, 2400] };
+  utility: [1800, 2400], study: [2700, 3000], stairs: [2100, 3600], lift: [1900, 1900], storage: [1800, 1800], boiler: [1500, 1800], void: [3000, 3000], etc: [2400, 2400] };
 /** 문·창 팔레트. ext:true 는 바깥벽 전용 */
 export const OPENINGS = [
   { key: 'front', label: '현관문', kind: 'door', style: '현관문', w: 1000, h: 2100, sill: 0, ext: true },
@@ -88,10 +88,10 @@ export function stretchOpening(floor, id, end, at, wall) {
 }
 
 /* ---------- 방 이동·크기 ---------- */
-/** 같은 자리·같은 크기로 겹쳐 있는 다른 층 계단(함께 움직인다) → [[층 index, 방 id]] */
+/** 같은 자리·같은 크기로 겹쳐 있는 다른 층 계단·엘리베이터(함께 움직인다) → [[층 index, 방 id]] */
 export function linked(floors, fi, id) {
-  const r = findRoom(floors[fi], id), out = [[fi, id]]; if (!r || r.type !== 'stairs') return out;
-  floors.forEach((f, i) => { if (i !== fi) f.rooms.forEach(q => { if (['stairs', 'void'].includes(q.type) && q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h) out.push([i, q.id]); }); });
+  const r = findRoom(floors[fi], id), out = [[fi, id]]; if (!r || !['stairs', 'lift'].includes(r.type)) return out;
+  floors.forEach((f, i) => { if (i !== fi) f.rooms.forEach(q => { if ((q.type === r.type || (r.type === 'stairs' && q.type === 'void')) && q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h) out.push([i, q.id]); }); });
   return out;
 }
 const withRefit = (floor, system, fn) => { const before = clone(floor); fn(); refit(before, floor, system); };
@@ -151,10 +151,10 @@ export function addRoom(floors, fi, type, at, size, system = '목구조') {
   withRefit(f, system, () => f.rooms.push(r)); return r;
 }
 export function removeRoom(floors, fi, id) { const f = floors[fi], r = findRoom(f, id); f.openings = f.openings.filter(o => !sideOf(r, o)); f.rooms = f.rooms.filter(q => q.id !== id); }
-const PASS = { hall: 6, living: 5, entry: 4, stairs: 4, kitchen: 3, utility: 1, master: 1, bed: 0, dress: 0, bath: -3, void: -99 };
+const PASS = { hall: 6, living: 5, entry: 4, stairs: 4, kitchen: 3, utility: 1, master: 1, bed: 0, dress: 0, bath: -3, lift: -99, void: -99 };
 /** 방에 문을 하나 달 가장 좋은 벽 → opening | null. 계단은 문 대신 벽을 튼다. front=true 면 바깥벽 현관문(id 없으면 아무 방) */
 export function autoDoor(floor, id, system, front = false) {
-  const r = findRoom(floor, id), base = front ? OPENINGS[0] : r?.type === 'stairs' ? { ...OPENINGS[4], w: 900 } : { ...OPENINGS[1], w: ['bath', 'utility'].includes(r?.type) ? 800 : 900 }; let best = null;
+  const r = findRoom(floor, id), base = front ? OPENINGS[0] : r?.type === 'stairs' ? { ...OPENINGS[4], w: 900 } : r?.type === 'lift' ? { ...OPENINGS[2] } : { ...OPENINGS[1], w: ['bath', 'utility'].includes(r?.type) ? 800 : 900 }; let best = null;
   for (const w of wallsOf(floor, system)) { if (w.ext !== front || (id && !w.rooms.includes(id))) continue; const q = findRoom(floor, w.rooms.find(v => v && v !== id));
     const c = slotOn(w, base.w, front ? (w.a + w.b) / 2 : w.a, floor.openings); if (c === null) continue;
     const s = (front && id ? 0 : PASS[q?.type] ?? 0) * 1000 + w.len / 10; if (!best || s > best.s) best = { s, w, c }; }
@@ -175,14 +175,14 @@ const renumber = floors => floors.forEach((f, i) => { if (/^\d+층$/.test(f.name
 /** how: 'copy' 아래층 그대로 | 'small' 계단+방 하나 */
 export function addFloor(floors, how) {
   const low = floors[floors.length - 1], f = { id: uid('f'), name: `${floors.length + 1}층`, height: Math.min(low.height, 2900), ceiling: Math.min(low.ceiling, 2400), rooms: [], openings: [] };
-  const st = low.rooms.filter(r => r.type === 'stairs'), NAME = { entry: ['hall', '복도'], kitchen: ['living', '가족실'], living: ['living', '가족실'], utility: ['storage', '창고'], boiler: ['storage', '창고'], master: ['bed', '침실'] };
+  const st = low.rooms.filter(r => r.type === 'stairs'), lifts = low.rooms.filter(r => r.type === 'lift'), NAME = { entry: ['hall', '복도'], kitchen: ['living', '가족실'], living: ['living', '가족실'], utility: ['storage', '창고'], boiler: ['storage', '창고'], master: ['bed', '침실'] };
   floors.push(f);
   if (how === 'copy') {
     for (const r of low.rooms) { if (r.type === 'void') continue; const [type, name] = NAME[r.type] || [r.type, ROOM_TYPES[r.type].label]; f.rooms.push({ ...r, id: uid('r'), type, name: newName(floors, name) }); }
     for (const o of low.openings) if (o.style !== '현관문') { const w = o.kind === 'window' && o.sill < 900 ? { h: Math.min(o.h, 1200), sill: 900 } : {}; f.openings.push({ ...o, ...w, id: uid('o') }); }
   } else {
-    st.forEach(r => f.rooms.push({ ...r, id: uid('r'), name: newName(floors, '계단') }));
-    const big = low.rooms.filter(r => !ROOM_TYPES[r.type]?.wet && r.type !== 'stairs' && r.type !== 'void').sort((a, b) => (st.length ? near2(b, st[0]) - near2(a, st[0]) : 0) || b.w * b.h - a.w * a.h)[0];
+    st.forEach(r => f.rooms.push({ ...r, id: uid('r'), name: newName(floors, '계단') })); lifts.forEach(r => f.rooms.push({ ...r, id: uid('r') }));
+    const big = low.rooms.filter(r => !ROOM_TYPES[r.type]?.wet && !['stairs', 'lift', 'void'].includes(r.type)).sort((a, b) => (st.length ? near2(b, st[0]) - near2(a, st[0]) : 0) || b.w * b.h - a.w * a.h)[0];
     f.rooms.push({ id: uid('r'), name: newName(floors, '침실'), type: 'bed', x: big?.x ?? 0, y: big?.y ?? 0, w: big?.w ?? 3600, h: big?.h ?? 3600 });
   }
   return f;

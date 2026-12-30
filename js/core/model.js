@@ -5,8 +5,9 @@ export const ROOM_TYPES = {
   master:{label:'안방',color:'#c3d6df'}, bath:{label:'욕실',color:'#c0dfdd',wet:true}, entry:{label:'현관',color:'#dcd8d0'},
   hall:{label:'복도',color:'#eeeae2'}, dress:{label:'드레스룸',color:'#dfdce6'}, utility:{label:'다용도실',color:'#d3e2d3',wet:true},
   study:{label:'서재',color:'#d9dcef'}, stairs:{label:'계단',color:'#d8d8d4'}, storage:{label:'창고',color:'#ddd9d2'},
-  boiler:{label:'보일러실',color:'#d9cfc9',wet:true}, void:{label:'오픈(보이드)',color:'#ffffff',noArea:true}, etc:{label:'기타',color:'#e8e8e4'}
+  boiler:{label:'보일러실',color:'#d9cfc9',wet:true}, lift:{label:'엘리베이터',color:'#cdd3dc',shaft:true}, void:{label:'오픈(보이드)',color:'#ffffff',noArea:true}, etc:{label:'기타',color:'#e8e8e4'}
 };
+export const MAX_FLOORS = 5; // 앱이 다루는 가장 높은 층수
 // 벽 레이어: 바깥 → 안. t=mm, k=열전도율 W/mK (설계값, 대표값)
 export const SYSTEMS = {
   '목구조':{ label:'경량목구조', ext:[['외장 마감',18,0.35],['통기층(쫄대)',19,0],['투습방수지',1,0],['EPS 외단열',50,0.034],['OSB 합판',11,0.13],['2x6 스터드+글라스울 R21',140,0.044],['석고보드 2겹',19,0.18]],
@@ -220,7 +221,7 @@ export function derive(p) {
         q.intWallFace += L * f.ceiling/1000 - op;
       } else { q.intLen += L; q.intWallNet += L * hh - op; q.intDoors += w.openings.filter(o => o.kind === 'door').length; q.intWallFace += 2 * (L * f.ceiling/1000 - op); }
     });
-    f.rooms.forEach(r => { const t = ROOM_TYPES[r.type] || {}; if (t.noArea) return; if (t.wet) { q.wetFloor += r.area; q.wetWall += 2*(r.w+r.h)/1000*f.ceiling/1000; } else q.floorFinish += r.area; q.ceiling += r.area; });
+    f.rooms.forEach(r => { const t = ROOM_TYPES[r.type] || {}; if (t.noArea || t.shaft) return; if (t.wet) { q.wetFloor += r.area; q.wetWall += 2*(r.w+r.h)/1000*f.ceiling/1000; } else q.floorFinish += r.area; q.ceiling += r.area; });
   });
   q.extPerimeter = floors[0] ? sum(floors[0].walls.filter(w => w.ext), w => w.len) / 1000 : 0; q.extWallNet += q.gable;
   // 대지 경계 이격

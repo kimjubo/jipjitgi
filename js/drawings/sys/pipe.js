@@ -2,7 +2,7 @@
 import { inner, mainDoor, openingsOf, spine, plen } from './base.js';
 import { allFixtures } from './fixtures.js';
 const sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
-const HEAT_NO = ['stairs', 'boiler', 'storage', 'entry', 'void']; // 물량표(boq)와 같은 기준
+const HEAT_NO = ['stairs', 'lift', 'boiler', 'storage', 'entry', 'void']; // 물량표(boq)와 같은 기준
 
 /* ---------- 급수·급탕: 분배기에서 기구마다 단독 배관 ---------- */
 export function supplyModel(project, d) {

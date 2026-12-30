@@ -45,3 +45,12 @@
 @media(max-width:480px){.v-build .b-q{grid-template-columns:minmax(0,1fr)}.v-build .b-q .r{justify-items:stretch;max-width:none}.v-build .b-q small{text-align:left}.v-build .pf button{flex:1}.v-build .b-defect .b-hints>div{grid-template-columns:minmax(0,1fr);gap:0}}
 .v-build .b-shbar .b-chip:focus-visible{outline-offset:-3px}
 .v-build .b-kit dd small{display:block;margin-top:4px}
+
+/* 공사끼리 부딪힘 */
+.v-build .b-clashes{display:grid;gap:20px;max-width:860px}.v-build .b-clashes .b-link{min-height:44px}.v-build .b-cbar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+.v-build .b-clash{border-bottom:1px solid var(--line);scroll-margin-top:72px}.v-build .b-clash summary{padding:10px 0}.v-build .b-clash summary>span:first-child{flex:1;display:grid;gap:1px}.v-build .b-clash summary::after{margin-left:0}.v-build .b-clash summary b{font-weight:600}.v-build .b-clash summary small{font-size:14px}.v-build .b-clash.done summary b{color:var(--mute);font-weight:500}
+.v-build .b-clash .in{display:grid;gap:12px;padding:2px 0 22px}.v-build .b-clash .in>p{max-width:66ch}.v-build .b-clash .who span{color:var(--mute);font-size:15px}
+.v-build .b-clash .auto{display:grid;gap:4px;padding:10px 14px;border-radius:var(--r);background:var(--panel);font-size:15px}.v-build .b-clash .auto.warn{background:var(--warnbg)}.v-build .b-clash .auto.warn small{color:var(--ink)}.v-build .b-clash .auto ul{margin:0;padding-left:18px}
+.v-build .b-clash .pf{flex-wrap:wrap;align-items:center}.v-build .b-clash .pf [data-r=yes][aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--bg);font-weight:600}.v-build .b-clash .pf [data-r=na][aria-pressed=true]{background:var(--panel2);border-color:var(--ink);font-weight:600}
+@media(max-width:900px){.v-build .b-clash{scroll-margin-top:130px}}
+.v-build .b-up{border-block:1px solid var(--line);scroll-margin-top:130px}.v-build .b-up>summary{font-weight:600;font-size:18px}.v-build .b-up ol{margin:0;padding:0 0 14px 22px;display:grid;gap:10px}.v-build .b-up li::marker{color:var(--mute);font-variant-numeric:tabular-nums}.v-build .b-up li>b{display:block}.v-build .b-up li>span{color:var(--mute);font-size:15px;line-height:1.5}.v-build .b-up>.b-mute{margin-bottom:12px}

@@ -1,6 +1,8 @@
 // 껍데기: 기초, 바닥판, 외벽·내벽(개구부 뚫림), 박공벽, 벽지·타일면, 천장. 입력 mm → 출력 m.
 import { SYSTEMS, systemLayers, ROOM_TYPES, unionRects } from '../core/model.js';
 import { innerRect, stairSpec } from '../drawings/plan-parts.js';
+import { liftHoles } from '../engine/lift.js';
+import { liftPits } from './lift.js';
 import { S, ST, grow } from './geo.js';
 const K = 1 / 1000;
 
@@ -63,7 +65,7 @@ export function stairHole(room, f) {
   return vert ? { x: I.x, y: I.y, w: I.w, h: I.h - u0 } : { x: I.x + u0, y: I.y, w: I.w - u0, h: I.h };
 }
 export function floorHoles(d) {
-  return d.floors.map((f, i) => { const low = d.floors[i - 1], v = f.rooms.filter(r => ROOM_TYPES[r.type]?.noArea).map(r => innerRect(r, f)); return i ? [...v, ...low.rooms.filter(r => r.type === 'stairs').map(r => stairHole(r, low))] : []; });
+  return d.floors.map((f, i) => { const low = d.floors[i - 1], v = f.rooms.filter(r => ROOM_TYPES[r.type]?.noArea).map(r => innerRect(r, f)); return i ? [...v, ...liftHoles(d, i), ...low.rooms.filter(r => r.type === 'stairs').map(r => stairHole(r, low))] : []; });
 }
 
 export function buildShell(P, project, d) {
@@ -71,13 +73,13 @@ export function buildShell(P, project, d) {
   /* 기초 */
   const f0 = d.floors[0], z0 = f0?.z0 ?? 0, zc = z0 - 130, off = W.split;
   if (f0?.rects.length) {
-    const g = P.g('foundation', 0, S([0, 'conc'])), sd = P.solid('conc', 'foundation', 0, 0), th = F.thick || 300, all = unionRects(grow(f0.rects, off)), strip = F.type === '줄기초';
+    const g = P.g('foundation', 0, S([0, 'conc'])), sd = P.solid('conc', 'foundation', 0, 0), th = F.thick || 300, pits = liftPits(d), all = unionRects(grow(f0.rects, off), pits), strip = F.type === '줄기초';
     for (const q of all) { B(g, q, zc - (strip ? 150 : th), zc); B(sd, q, zc - (strip ? 150 : th), zc); }
     const rib = [...unionRects(grow(f0.rects, off), unionRects(shrink(f0, off, 350)))]; for (const q of rib) { B(g, q, -F.depth, zc - (strip ? 150 : th)); B(sd, q, -F.depth, zc - (strip ? 150 : th)); }
     if (strip) for (const w of f0.walls) { const q = w.dir === 'h' ? { x: w.a - 300, y: w.at - 300, w: w.len + 600, h: 600 } : { x: w.at - 300, y: w.a - 300, w: 600, h: w.len + 600 }; B(sd, q, -F.depth - 250, -F.depth); if (!w.ext) { const s = w.dir === 'h' ? { x: w.a, y: w.at - 100, w: w.len, h: 200 } : { x: w.at - 100, y: w.a, w: 200, h: w.len }; B(sd, s, -F.depth, zc - 150); } }
     const pl = P.g('foundation', 0, S([ST.clad, 'conc'])); for (const r of runsOf(f0.loops)) band(r, W.t / 2 - 28, off, -300, zc + 20, [], pl, null, pl);
     if (W.light) { const bo = P.g('frame', 0, S([0, 'bolt'], [3, null])); for (const r of runsOf(f0.loops)) for (let s = 300; s < r.len; s += 1200) { const a = at(r, s, W.mid, zc); bo.cyl(a[0], a[1], a[2], a[1] + .09, .008); } }
-    const on = P.solid('gyp', 'floor', 0); for (const q of unionRects(grow(f0.rects, -W.t / 2 + W.ts))) B(on, q, zc, z0);
+    const on = P.solid('gyp', 'floor', 0); for (const q of unionRects(grow(f0.rects, -W.t / 2 + W.ts), pits)) B(on, q, zc, z0);
   }
   /* 층별 벽·바닥·천장 */
   d.floors.forEach((f, i) => {
@@ -92,9 +94,10 @@ export function buildShell(P, project, d) {
     if (i) { const rs = unionRects(grow(f.rects, W.split), holes[i]); const g = W.light ? P.g('floor', i, S([1, 'osb'], [9, null])) : P.g('floor', i, S([2, 'form'], [3, 'conc'], [9, null])), fin = P.g('floor', i, S([9, 'base'])), sd = P.solid(W.light ? 'joist' : 'conc', 'floor', i, W.light ? 1 : 3);
       for (const q of rs) { B(g, q, W.light ? f.z0 - 30 : f.z0 - W.slab, f.z0 - 6); B(fin, q, f.z0 - W.slab, f.z0 - 6); B(sd, q, f.z0 - W.slab, f.z0 - 6); }
       const low = d.floors[i - 1], hang = unionRects(grow(f.rects, W.t / 2 - 10), grow(low.rects, W.t / 2)); for (const q of hang) B(P.g('floor', i, S([ST.clad, 'soffit'])), q, f.z0 - W.slab - 30, f.z0 - 40); }
-    for (const r of f.rooms) { const I = innerRect(r, f), wet = ROOM_TYPES[r.type]?.wet, hv = ROOM_TYPES[r.type]?.noArea, up = holes[i + 1] || [], tall = up.some(h => h.x < I.x + I.w - 1 && h.x + h.w > I.x + 1 && h.y < I.y + I.h - 1 && h.y + h.h > I.y + 1);
-      const drop = r.type === 'entry' ? -40 : wet && r.type === 'bath' ? -20 : 0; if (!hv) { const fl = P.g('floor', i, wet ? 'wet' : r.type === 'entry' ? 'entry' : 'floor'); for (const q of unionRects([r], holes[i])) fl.face([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(p => [p[0] * K, (f.z0 + 2 + (i ? 0 : drop)) * K, p[1] * K]), [0, 1, 0]);
+    for (const r of f.rooms) { const I = innerRect(r, f), lift = r.type === 'lift', wet = ROOM_TYPES[r.type]?.wet, hv = ROOM_TYPES[r.type]?.noArea, up = holes[i + 1] || [], tall = up.some(h => h.x < I.x + I.w - 1 && h.x + h.w > I.x + 1 && h.y < I.y + I.h - 1 && h.y + h.h > I.y + 1);
+      const drop = r.type === 'entry' ? -40 : wet && r.type === 'bath' ? -20 : 0; if (!hv) { const fl = P.g('floor', i, wet ? 'wet' : r.type === 'entry' ? 'entry' : 'floor'); for (const q of unionRects([r], i ? holes[i] : lift ? liftPits(d) : [])) fl.face([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(p => [p[0] * K, (f.z0 + 2 + (i ? 0 : drop)) * K, p[1] * K]), [0, 1, 0]);
         const st = P.g('floor', i, 'base'); if (!i && drop) for (const o of thresholds(f, r)) B(st, o, f.z0 - 60, f.z0 + 6); }
+      if (lift) { panels(P, f, i, r, I, false, f.height, 'conc'); continue; } // 승강로는 천장·등 없이 위아래로 뚫려 있다
       const c = P.g('ceiling', i, 'ceil'), cs = P.solid('gyp', 'ceiling', i); for (const q of unionRects([r], up)) { B(c, q, f.z0 + f.ceiling, f.z0 + f.ceiling + 12); } if (!hv || i === top) for (const q of unionRects([I], up)) B(cs, q, f.z0 + f.ceiling, f.z0 + f.ceiling + 22);
       if (tall) for (const h of up) { if (h.x + h.w <= I.x || h.x >= I.x + I.w || h.y + h.h <= I.y || h.y >= I.y + I.h) continue; const g = P.g('ceiling', i, 'base'), a = (f.z0 + f.ceiling) * K, b = f.z1 * K, x0 = h.x * K, x1 = (h.x + h.w) * K, y0 = h.y * K, y1 = (h.y + h.h) * K; g.face([[x0, a, y0], [x0, b, y0], [x0, b, y1], [x0, a, y1]], [1, 0, 0]); g.face([[x1, a, y0], [x1, b, y0], [x1, b, y1], [x1, a, y1]], [-1, 0, 0]); g.face([[x0, a, y0], [x1, a, y0], [x1, b, y0], [x0, b, y0]], [0, 0, 1]); g.face([[x0, a, y1], [x1, a, y1], [x1, b, y1], [x0, b, y1]], [0, 0, -1]); }
       if ((!hv || i === top) && r.type !== 'kitchen') { const cx = r.x + r.w / 2, cy = r.y + r.h / 2, big = r.w * r.h > 12e6 ? .3 : .17; if (!up.some(h => cx > h.x && cx < h.x + h.w && cy > h.y && cy < h.y + h.h)) P.g('ceiling', i, 'lamp').cyl(cx * K, (f.z0 + f.ceiling) * K - .035, cy * K, (f.z0 + f.ceiling) * K, big, big, 28); }
@@ -125,11 +128,11 @@ function interiorWalls(P, f, i, W, M, sys) {
     const rs = band(r, T / 2, -T / 2, f.z0 - (i ? 6 : 130), zt, hs, g, g, g, [a, b]); let o = T / 2; for (const [n, t] of IL) { const k = KIND(n) || ['gyp', 9], s = P.solid(/스터드/.test(n) ? 'batt' : k[0], 'wall', i, k[1]); for (const q of rs) rbox(s, r, q.x, q.x + q.w, o - t, o, q.y, q.y + q.h); o -= t; } }
 }
 /** 방 안에서 보이는 벽면(벽지·타일)과 걸레받이 */
-function panels(P, f, i, r, I, wet, H) {
-  const g = P.g('finish', i, wet ? 'wetwall' : 'paper'), base = P.g('finish', i, 'base');
+function panels(P, f, i, r, I, wet, H, only) {
+  const g = P.g('finish', i, only || (wet ? 'wetwall' : 'paper')), base = P.g('finish', i, 'base');
   for (const w of f.walls) for (const k of [0, 1]) { if (w.rooms[k] !== r.id) continue; P.key = P.walls.of.get(w); const h = w.dir === 'h', lo = h ? I.x : I.y, hi = h ? I.x + I.w : I.y + I.h, a = Math.max(w.a, lo), b = Math.min(w.b, hi); if (b - a < 1) continue;
     const s = k ? 1 : -1, face = w.at + s * w.thick / 2, P3 = (u, z, e = 3) => h ? [u * K, z * K, (face + s * e) * K] : [(face + s * e) * K, z * K, u * K], n = h ? [0, 0, s] : [s, 0, 0], z0 = f.z0 - 50, hs = w.openings.map(o => { const c = h ? o.x : o.y; return { x: c - o.w / 2, y: o.sill ? f.z0 + o.sill : z0, w: o.w, h: o.sill ? o.h : o.h + 50 }; });
     for (const q of unionRects([{ x: a, y: z0, w: b - a, h: H + 50 }], hs)) g.face([P3(q.x, q.y), P3(q.x + q.w, q.y), P3(q.x + q.w, q.y + q.h), P3(q.x, q.y + q.h)], n);
-    if (!wet) for (const q of unionRects([{ x: a, y: f.z0, w: b - a, h: 80 }], hs.filter(o => o.y < f.z0 + 80).map(o => ({ ...o, x: o.x - 50, w: o.w + 100, y: f.z0 - 60, h: 400 })))) { const p = P3(q.x, f.z0, 0), e = P3(q.x + q.w, f.z0 + 80, 13); base.box(...p, ...e); } }
+    if (!wet && !only) for (const q of unionRects([{ x: a, y: f.z0, w: b - a, h: 80 }], hs.filter(o => o.y < f.z0 + 80).map(o => ({ ...o, x: o.x - 50, w: o.w + 100, y: f.z0 - 60, h: 400 })))) { const p = P3(q.x, f.z0, 0), e = P3(q.x + q.w, f.z0 + 80, 13); base.box(...p, ...e); } }
   P.key = null;
 }
