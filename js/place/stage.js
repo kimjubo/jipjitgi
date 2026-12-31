@@ -63,13 +63,15 @@ export class PlaceStage {
     (this.cuts || []).map(q => [q, q.at.distanceTo(this.cam.position)]).sort((p, q) => q[1] - p[1]).forEach(([q], i) => { q.e.style.zIndex = i; lay(q.e, q.T); }); // 가까운 지붕이 위로
   }
   /** 위성사진에서 지붕 자리만 오려 지붕 높이와 기울기로 올린다. 사진 조각은 지도 칸에 이미 뜬 그림을 다시 쓴다 */
-  photoRoofs() {
-    const L = this.near, el = L.el; this.roofEl.replaceChildren(); this.cuts = []; if (this.dead || !L.map || !this.at || el.hidden) return; const roofs = this.blds.roofs(); if (!roofs.length) return;
+  photoRoofs(retry) {
+    clearTimeout(this.again); if (!retry) this.tries = 0; const L = this.near, el = L.el; this.roofEl.replaceChildren(); this.cuts = []; if (this.dead || !L.map || !this.at || el.hidden) return; const roofs = this.blds.roofs(); if (!roofs.length) return;
     const keep = el.style.transform; el.style.transform = 'none'; const o = el.getBoundingClientRect(), tiles = [...el.querySelectorAll('img')].filter(i => /skyview/.test(i.src) && i.complete && i.naturalWidth > 1).map(i => { const r = i.getBoundingClientRect(); return { src: i.src, x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; }); el.style.transform = keep;
     const A = L.at ||= this.affine(L), [a, b, x, c, d, z] = A, D = a * d - b * c, px = ([X, Z]) => [(d * (X - x) - b * (Z - z)) / D, (a * (Z - z) - c * (X - x)) / D];
     for (const m of roofs) { const { poly, plane } = m.userData.roof, P = poly.map(px), X = P.map(p => p[0]), Y = P.map(p => p[1]), ox = Math.floor(Math.min(...X)), oy = Math.floor(Math.min(...Y)), w = Math.ceil(Math.max(...X)) - ox, h = Math.ceil(Math.max(...Y)) - oy, use = tiles.filter(t => t.x < ox + w && t.x + t.w > ox && t.y < oy + h && t.y + t.h > oy), full = use.reduce((s, t) => s + (Math.min(t.x + t.w, ox + w) - Math.max(t.x, ox)) * (Math.min(t.y + t.h, oy + h) - Math.max(t.y, oy)), 0) > w * h * .98; this.blds.photo(m, full); if (!full) continue;
       const e = document.createElement('div'); e.style.cssText = `width:${w}px;height:${h}px;clip-path:polygon(${P.map(p => { const mx = P.reduce((s, q) => s + q[0], 0) / P.length, my = P.reduce((s, q) => s + q[1], 0) / P.length, r = 1 + 2 / (Math.hypot(p[0] - mx, p[1] - my) || 1); return [mx + (p[0] - mx) * r, my + (p[1] - my) * r]; }).map(p => `${(p[0] - ox).toFixed(1)}px ${(p[1] - oy).toFixed(1)}px`)})`; for (const t of use) { const i = new Image(); i.alt = ''; i.src = t.src; i.style.cssText = `left:${t.x - ox}px;top:${t.y - oy}px;width:${t.w}px;height:${t.h}px`; e.append(i); } this.roofEl.append(e);
       const [y0, gx, gz] = plane, u = x + a * ox + b * oy, v = z + c * ox + d * oy, n = poly.length, cx = poly.reduce((s, p) => s + p[0] / n, 0), cz = poly.reduce((s, p) => s + p[1] / n, 0); this.cuts.push({ e, at: new V3(cx, y0 + gx * cx + gz * cz, cz), T: new THREE.Matrix4().set(a, b, 0, u, gx * a + gz * c, gx * b + gz * d, 1, y0 + gx * u + gz * v, c, d, 0, v, 0, 0, 0, 1) }); }
+    // 지도 사진이 늦게 뜨면 조금 뒤 다시 오린다(30초까지)
+    if (roofs.length > this.cuts.length && this.tries < 30) this.again = setTimeout(() => { this.tries++; this.photoRoofs(true); }, 1000);
     this.touch();
   }
   /* ---- 보기 ---- */
@@ -98,5 +100,5 @@ export class PlaceStage {
     if (this.mode === 'road') { const c = this.cam; c.fov = rvFov(this.zoom); c.position.set(this.stand[0], CAM_H - this.lift, this.stand[1]); c.rotation.set(this.tilt * RAD, -this.pan * RAD, 0, 'YXZ'); c.updateProjectionMatrix(); } else this.layTiles();
     this.r.render(this.scene, this.cam); this.onview?.(this);
   }
-  dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.off.forEach(f => f()); this.ctl.dispose(); this.blds.dispose(); this.built?.dispose(); this.mats?.dispose(); this.st.dispose(); this.r.dispose(); this.r.forceContextLoss(); this.host.replaceChildren(); }
+  dispose() { this.dead = true; clearTimeout(this.again); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.off.forEach(f => f()); this.ctl.dispose(); this.blds.dispose(); this.built?.dispose(); this.mats?.dispose(); this.st.dispose(); this.r.dispose(); this.r.forceContextLoss(); this.host.replaceChildren(); }
 }
