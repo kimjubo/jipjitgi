@@ -9,7 +9,7 @@
 .v-place .stagebox{overflow:hidden;background:linear-gradient(#8fb4d6,#dfe8ea 46%,#c9d2c6 60%)}
 .v-place .stagebox::after{content:"";position:absolute;inset:0;background:#0b1530;opacity:var(--night,0);pointer-events:none;z-index:2}
 .v-place .stagebox canvas{position:absolute;inset:0;z-index:3;touch-action:none;display:block}.v-place .stagebox canvas:focus-visible{outline-offset:-4px}
-.v-place .layer{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;will-change:transform}.v-place .near{-webkit-mask:radial-gradient(closest-side,#000 82%,transparent);mask:radial-gradient(closest-side,#000 82%,transparent)}
+.v-place .layer{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;will-change:transform}.v-place .roofs{position:absolute;inset:0;pointer-events:none;isolation:isolate}.v-place .roofs>div{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}.v-place .roofs img{position:absolute;max-width:none}.v-place .near{-webkit-mask:radial-gradient(closest-side,#000 82%,transparent);mask:radial-gradient(closest-side,#000 82%,transparent)}
 .v-place .stagebox::before{content:"지도 © Kakao";position:absolute;left:8px;bottom:6px;z-index:4;font-size:12px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
 .v-place .cams{position:absolute;z-index:6;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}.v-place .cams>*{pointer-events:auto}.v-place .cams .seg button{min-height:44px}
 .v-place .camset{display:flex;border-radius:var(--r);overflow:hidden;background:var(--bg)}.v-place .camset .btn{border:0;border-radius:0;padding:0 13px;background:var(--bg)}
@@ -22,5 +22,8 @@
 .v-place .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.v-place .chips button{min-height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}.v-place .chips [aria-pressed=true]{background:var(--pinkbg);font-weight:600}
 .v-place .blds{list-style:none;margin:0;padding:0;display:grid;gap:10px}.v-place .blds li{display:flex;gap:8px;align-items:flex-end}.v-place .blds .field{flex:1}
 .v-place .field.check{flex-direction:row;justify-content:flex-start;gap:10px}.v-place .field.check .ctl{order:-1}
+/* 자리 잡기에서는 3D가 지도 한쪽에 작게 뜬다 */
+.v-place .stagebox.mini{inset:auto auto 28px 12px;width:min(46%,380px);height:min(36%,270px);z-index:5;border:3px solid var(--bg);border-radius:var(--r)}.v-place .stagebox.mini canvas{cursor:pointer}.v-place .stagebox.mini::before{display:none}
+.v-place .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.v-place .bedit{display:grid;gap:10px;padding:12px;background:var(--panel);border-radius:var(--r)}.v-place .credit{font-size:13px}
 @media(max-width:900px){.v-place{display:block;height:auto}.v-place .scene{height:58vh;height:58dvh;min-height:320px;position:sticky;top:var(--top);z-index:3}.v-place .side{border-left:0}.v-place .cams{top:8px;left:8px;right:8px;gap:6px}.v-place .cams .btn{padding:0 10px;font-size:15px}.v-place .side :is(button,input,select){scroll-margin:calc(var(--top) + max(58dvh,320px) + 12px) 0 24px}}
 @media(max-width:900px) and (max-height:560px){.v-place .scene{position:relative;top:0;height:calc(100dvh - var(--top) - 48px);min-height:220px}}

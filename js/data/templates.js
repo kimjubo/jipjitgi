@@ -3,8 +3,9 @@
 import { SMALL } from './templates/small.js';
 import { FAMILY } from './templates/family.js';
 import { TWO } from './templates/two.js';
+import { TWO_SMALL } from './templates/two-small.js';
 
-export const TEMPLATES = [...SMALL, ...FAMILY, ...TWO];
+export const TEMPLATES = [...SMALL, ...FAMILY, ...TWO_SMALL, ...TWO];
 
 /** 견본의 rule 키가 기대는 근거. basis = 확인한 방법 */
 export const TEMPLATE_RULES = {

@@ -79,7 +79,15 @@ function misses(W, d, target, law, frame) {
  * 안 만들기. base=지금 프로젝트(땅·구조·마감은 그대로 쓴다), wish=WISH 형태, templates=견본 목록
  * → {plans:[{house, d, project, score, shear, from, changes:[글], miss:[글], area}], why:[글]} 안은 많아야 4개
  */
-export function makePlans(base, wish, templates, { max = 4 } = {}) {
+export function makePlans(base, wish, templates, opt = {}) {
+  const r = plansFor(base, wish, templates, opt), py0 = +wish?.py || 0; if (r.plans.length || wish?.floors !== 2 || wish.kind || !py0 || py0 >= TWO_MIN) return r;
+  // 2층 바닥 크기보다 작게 달라고 하면 빈손으로 돌려보내지 않고 가장 작은 2층집을 보여 준다
+  const s = plansFor(base, { ...wish, py: TWO_MIN }, templates, opt); s.plans.forEach(v => { v.miss = [`${py0}평을 원했는데 ${py(v.area)}평이 됐어`, ...v.miss.filter(m => !/평을 원했는데/.test(m))]; });
+  return s.plans.length ? { plans: s.plans, why: [`2층집은 계단이 층마다 2평 넘게 차지해서 ${TWO_MIN}평 아래로는 방이 제대로 안 나와. 가장 작은 2층집을 보여 줄게. 더 작게 지으려면 1층으로 해.`] } : r;
+}
+/** 앱 점검(안방 3m, 주방 한 줄)을 지키는 가장 작은 2층집 평수 */
+const TWO_MIN = 19;
+function plansFor(base, wish, templates, { max = 4 } = {}) {
   const W = { ...WISH, ...wish }; if (W.kind) base = { ...base, house: { ...base.house, finishes: { ...base.house.finishes, heating: '전기 필름난방' } } }; // 농막·쉼터는 보일러 놓을 방이 없다
   const sys = base.house.system, climate = base.site.climate, target = W.py > 0 ? W.py * PYEONG : 0, why = [];
   const kindOf = t => ['farmhut', 'shelter'].includes(t.rule) ? t.rule : '', pool = templates.filter(t => kindOf(t) === (W.kind || '')), fl = t => t.house.floors.length, cap = { farmhut: 20, shelter: 33 }[W.kind];

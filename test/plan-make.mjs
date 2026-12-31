@@ -46,6 +46,10 @@ const P = () => defaultProject(), near = (a, b, e = 1e-6) => assert.ok(Math.abs(
   const t = { ...firstPlace(1000, 500, { x: 0, y: 0, w: 0, h: 0 }), k: 14 }, a = [t.cx - 400 * 14, t.cy], b = [t.cx, t.cy], v = calibrate(t, a, b, 6000); near(v.k, 15); near(v.cx - 400 * v.k, a[0]); near(v.cy, t.cy); const x = traceBox(v); near(x.w, 15000); near(x.h, 7500);
   assert.equal(calibrate(t, a, a, 6000), null); assert.equal(calibrate(t, a, b, 0), null); assert.equal(calibrate(t, a, b, NaN), null); console.log('통과 밑그림 축척');
 }
+{ // 25평 이하 2층집
+  const go = w => makePlans(P(), { floors: 2, ...w }, TEMPLATES), py = v => v.area / PYEONG; let r = go({ py: 20, rooms: 2 }); assert.ok(r.plans.some(v => !v.miss.length), '20평 방 2'); r = go({ py: 25, rooms: 2, baths: 2 }); assert.ok(r.plans.some(v => !v.miss.length), '25평 방 2 욕실 2');
+  r = go({ py: 25, rooms: 3, baths: 2 }); assert.ok(r.plans.some(v => py(v) < 27 && !v.miss.join().includes('개를')), '25평 방 3 욕실 2'); r = go({ py: 13 }); assert.ok(r.plans.length && r.plans.every(v => v.miss.some(m => /13평을 원했는데/.test(m))) && r.why.length, '너무 작은 2층'); console.log('통과 작은 2층집');
+}
 { // 여러 조건: 만든 안이 전부 돌아가고, 못 맞춘 조건은 빠짐없이 적혀 있다
   const cases = []; for (const py of [0, 12, 15, 18, 22, 25, 28, 32, 36, 40, 45, 50]) for (const [rooms, baths] of [[0, 0], [1, 1], [2, 1], [3, 2], [4, 2]]) for (const floors of [1, 2]) cases.push({ py, rooms, baths, floors, face: ['', 'E', 'W', 'N'][(py + rooms) % 4], dress: (py + baths) % 2 === 0, study: rooms === 3 && py % 3 === 0, easy: py === 28 });
   for (const k of ['farmhut', 'shelter']) cases.push({ kind: k, py: k === 'farmhut' ? 6 : 10 }); cases.push({ py: 32, rooms: 9, baths: 7 }, { py: 200 }, { py: 3 }, { floors: 3 }, { py: 27, shape: 'ㄱ자' }, { py: 31, shape: 'ㄷ자', rooms: 3 });

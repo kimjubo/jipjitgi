@@ -21,7 +21,7 @@
 
 빌드 과정이 없다. 폴더에서 `python3 -m http.server`를 켜고 브라우저로 연다.
 
-`실제 땅에 세우기` 화면만 카카오 지도 서버를 부른다. 주소를 찾으면 그 주소가 카카오로 간다. 지도 열쇠(`js/place/kakao.js`)는 `kimjubo.github.io`에서만 듣는 공개용 JavaScript 키라, 다른 주소에 올리려면 카카오 개발자 사이트에서 자기 키를 받아 바꿔 넣어야 한다.
+`실제 땅에 세우기` 화면만 다른 서버를 부른다. 주소를 찾으면 그 주소가 카카오로 가고, 둘레 50m 건물을 세울 때는 그 땅을 품은 2km쯤 되는 지도 조각 번호가 [오버추어 지도](https://overturemaps.org) 서버로 간다. 건물 자료는 오버추어 지도와 © OpenStreetMap 기여자(ODbL)다. 윤곽은 실제 자료, 지붕은 카카오 위성사진, 벽은 어림이다. 층수도 자료가 없으면 어림이라 화면에서 고칠 수 있고, 시골에는 빠진 건물이 있다. 지도 열쇠(`js/place/kakao.js`)는 `kimjubo.github.io`에서만 듣는 공개용 JavaScript 키라, 다른 주소에 올리려면 카카오 개발자 사이트에서 자기 키를 받아 바꿔 넣어야 한다.
 
 검사는 `node test/model.mjs`처럼 하나씩 돌린다. 화면 검사(`plan-ui`, `persist`, `shot`)에는 Playwright가 필요하다. `consistency`는 `0/8`부터 `7/8`까지 나눠 돌릴 수 있다. 코드 규칙은 `CONTRACT.md`에 있다.
 
