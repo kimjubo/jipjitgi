@@ -1,6 +1,6 @@
 // "어떤 집이 필요해?" 글상자 → 안 여러 개 → 골라서 평면 설계로. 첫 화면의 시작점이다.
 import { boxOf } from '../core/units.js';
-import { h, btn, fmt, note, toast } from '../core/ui.js';
+import { h, btn, fmt, icon, modal, note, row, toast } from '../core/ui.js';
 import { SIZES, NONE, nameOf, makeFrom, keep, use, current, touched, picture, summary } from '../plan/drafts.js';
 import { USES, useId } from '../data/uses.js';
 import { SCORE_NOTE } from '../plan/score.js';
@@ -12,18 +12,23 @@ const TRY = { duplex: [['두 집 나란히', '땅콩집']], multi: [['3층', '�
 const PH = { house: '예: 30평 단층, 방 3, 욕실 2, 남향 거실, 안방 드레스룸', duplex: '예: 땅콩집 75평', multi: '예: 다가구 3층, 원룸 10개', villa: '예: 빌라 4층, 층마다 두 집, 방 3', shophouse: '예: 1층 상가, 2층 3층 집', shopvilla: '예: 상가 딸린 빌라 4층, 가게 2칸', shop: '예: 카페 건물 2층' };
 
 /** → {el, stop()} */
-export function needBox({ store, go }) {
+export function needBox({ store, go, mine }) {
   let dead = false, busy = false; const old = store.ext('drafts', NONE); let kind = useId(store.project), auto = ''; const out = h('div.n-out', { 'aria-live': 'polite' });
   const text = h('textarea', { id: 'need', rows: 2, maxlength: 300, placeholder: PH.house, value: old.text, oninput: mark, onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); run(); } } });
   const chip = (t, ...kids) => h('button', { type: 'button', dataset: { t }, onclick: () => { text.value = auto = t; run(); } }, kids), quick = h('div.n-quick', { role: 'group', 'aria-label': '빠른 선택' });
-  /* 무엇을 지을까: 접어 두고, 단독주택은 그대로 아래로 이어진다 */
-  const kindName = h('b'), kinds = h('div.k-list'), kindBox = h('details.k-box', h('summary', h('span', '무엇을 지을까'), kindName, h('span.k-more', '바꾸기')), kinds), groups = [...new Set(Object.values(USES).map(u => u.group))];
+  /* 무엇을 지을까: 글상자 안 작은 단추. 누르면 종류 목록 창이 뜬다 */
+  const kindName = h('span'), kindBtn = h('button.btn.k-btn', { type: 'button', title: '건물 종류 바꾸기', onclick: kinds }, kindName, icon('chev', 14));
+  function kinds() {
+    const body = h('div'), groups = [...new Set(Object.values(USES).map(u => u.group))], close = () => body.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true }));
+    body.replaceChildren(...groups.map(g => h('section.group', h('h2', g), h('div.rows', Object.entries(USES).filter(([, u]) => u.group === g).map(([k, u]) => { const r = row({ title: u.name, sub: `${u.desc.replace(/\.$/, '')}. ${u.sale}`, current: k === kind, icon: k === kind ? 'check' : null, onclick: () => { close(); choose(k); } }); r.dataset.use = k; return r; })))));
+    modal({ title: '무엇을 지을까?', body, actions: [] });
+  }
   function drawKind() {
-    kindName.textContent = USES[kind].name; text.placeholder = PH[kind]; kinds.replaceChildren(...groups.map(g => h('div', h('h3', g), Object.entries(USES).filter(([, u]) => u.group === g).map(([k, u]) => h('button', { type: 'button', dataset: { use: k }, 'aria-pressed': String(k === kind), onclick: () => choose(k) }, h('b', u.name), h('span', u.desc), h('small', u.sale))))));
-    quick.replaceChildren(...(kind === 'house' ? SIZES.map(([l, m2, t]) => chip(t, h('b', l), h('span', `${m2}㎡, ${fmt.py(m2, 0)}`))) : TRY[kind].map(([l, t]) => chip(t, h('b', l))))); mark();
+    kindName.textContent = USES[kind].name.replace(/\(.*\)/, ''); text.placeholder = PH[kind];
+    quick.replaceChildren(...(kind === 'house' ? SIZES.map(([l, m2, t]) => chip(t, h('b', l), h('span', fmt.py(m2, 0)))) : TRY[kind].map(([l, t]) => chip(t, h('b', l))))); mark();
   }
   /** 고르면 바로 그 종류 안을 만든다. 단독주택은 크기를 고르게 둔다 */
-  function choose(k) { const was = kind; kind = k; kindBox.open = false; if (!text.value.trim() || text.value === auto || was !== k) text.value = auto = k === 'house' ? '' : USES[k].name.replace(/\(.*\)/, ''); drawKind(); if (k === 'house') text.focus(); else run(); }
+  function choose(k) { const was = kind; kind = k; if (!text.value.trim() || text.value === auto || was !== k) text.value = auto = k === 'house' ? '' : USES[k].name.replace(/\(.*\)/, ''); drawKind(); if (k === 'house') text.focus(); else run(); }
   const make = btn('평면 만들기', () => run(), { kind: 'primary' });
   function mark() { quick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === text.value))); }
   async function run() {
@@ -38,10 +43,10 @@ export function needBox({ store, go }) {
   }
   function show(r = {}) {
     const o = store.ext('drafts', NONE), L = r.plans && !r.plans.length ? [] : o.list, cur = current(store), moved = touched(store); if (!L.length) { out.replaceChildren(...(r.why?.length ? [note('warn', r.why.map(t => h('p', t)))] : [])); return; }
-    out.replaceChildren(h('div.n-head', h('h2', `안 ${L.length}개. 마음에 드는 걸 눌러`), r.unknown?.length ? h('p.mute', `못 알아들은 말은 빼고 만들었어: ${r.unknown.join(', ')}`) : '', r.why?.length ? h('p.mute', r.why.join(' ')) : ''),
-      h('div.n-list', L.map((v, i) => { const { d, el } = picture(v.house, store.project.site), b = d.footprint.length && boxOf(d); return h('button', { type: 'button', 'aria-pressed': String(i === cur), onclick: () => pick(i) }, el, h('span.n-t', h('b', v.name), h('em', `${v.score}점`)), h('span', `${fmt.area(v.area)}`), h('span', `${summary(d, v.house)}, ${fmt.n(b.w / 1000, 1)}×${fmt.n(b.h / 1000, 1)}m`), v.miss.length ? h('span.no', v.miss.slice(0, 2).join('. ')) : h('span.yes', '말한 조건에 다 맞아'), i === cur ? h('span.mute', moved ? '지금 이 안을 고쳐 쓰는 중' : '지금 쓰는 안') : ''); })),
+    out.replaceChildren(h('div.n-head', h('h2', `${L.length}가지로 그려 봤어`), h('p.mute', '마음에 드는 걸 눌러. 나중에 얼마든지 고칠 수 있어.'), r.unknown?.length ? h('p.mute', `못 알아들은 말은 빼고 만들었어: ${r.unknown.join(', ')}`) : '', r.why?.length ? h('p.mute', r.why.join(' ')) : ''),
+      h('div.n-list', L.map((v, i) => { const { d, el } = picture(v.house, store.project.site), b = d.footprint.length && boxOf(d); return h('button', { type: 'button', 'aria-pressed': String(i === cur), onclick: () => pick(i) }, el, h('span.n-t', h('b', v.name), h('em', `${v.score}점`)), h('span', `${fmt.area(v.area)}, ${summary(d, v.house)}`), h('small', `가로 ${fmt.n(b.w / 1000, 1)}m, 세로 ${fmt.n(b.h / 1000, 1)}m`), v.miss.length ? h('span.no', v.miss.slice(0, 2).join('. ')) : h('span.yes', '말한 조건에 다 맞아'), i === cur ? h('span.mute', moved ? '지금 이 안을 고쳐 쓰는 중' : '지금 쓰는 안') : ''); })),
       h('p.mute', SCORE_NOTE + ' 초안이라 건축사 확인이 필요해.'));
   }
-  const el = h('section.n-need', h('label', { htmlFor: 'need' }, h('h1', '어떤 집이 필요해?')), kindBox, h('div.n-form', text, make), quick, out); drawKind(); show();
+  const el = h('section.n-need', h('label', { htmlFor: 'need' }, h(mine ? 'h2' : 'h1', mine ? '다른 안도 볼래?' : '어떤 집을 지을까?')), h('p.n-lead', mine ? '지금 집은 그대로 있어. 안을 눌러야 바뀌어.' : '한 줄만 적어. 평면, 3D, 비용까지 그려 줄게.'), h('div.n-form', text, h('div.n-bar', kindBtn, make)), quick, out); drawKind(); show();
   return { el, stop() { dead = true; } };
 }

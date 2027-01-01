@@ -42,7 +42,7 @@ function drawTop() {
   top.querySelector('.pname').textContent = p.meta.name + (p.meta.sample ? ' (예시)' : ''); top.querySelector('.pinfo').textContent = `${a.floors}층 · 연면적 ${fmt.area(a.gross)}`;
   top.querySelector('#undo').disabled = !store.canUndo; top.querySelector('#redo').disabled = !store.canRedo;
 }
-top.append(h('button.proj', { type: 'button', title: '내 집 목록', onclick: async () => (await import('./core/projects.js')).openProjects({ store }) }, h('span.p-t', h('b.pname'), h('span.pinfo')), icon('chev', 14)), nav,
+top.append(h('button.proj', { type: 'button', title: '내 집', onclick: async () => (await import('./core/projects.js')).openProjects({ store }) }, h('span.p-t', h('b.pname'), h('span.pinfo')), icon('chev', 14)), nav,
   h('div.t-r', Object.assign(btn('', () => { const l = store.undo(); l && toast('되돌림: ' + l); }, { icon: 'undo', kind: 'ghost', title: '되돌리기' }), { id: 'undo' }), Object.assign(btn('', () => { const l = store.redo(); l && toast('다시 실행: ' + l); }, { icon: 'redo', kind: 'ghost', title: '다시 실행' }), { id: 'redo' }),
     h('a.btn.ghost.help', { href: '#ask', title: '물어보기', 'aria-label': '물어보기' }, icon('help', 22))));
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); } });
