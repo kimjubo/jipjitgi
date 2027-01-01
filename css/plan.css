@@ -1,5 +1,5 @@
 /* 평면 설계. 그림판은 종이라서 다크에서도 밝게 둔다(color-scheme:light) */
-.v-plan{padding:0;max-width:none;display:grid;grid-template:auto auto minmax(0,1fr) auto auto/minmax(0,1fr) 348px;height:calc(100dvh - var(--top));min-height:520px}
+.v-plan{padding:0;max-width:none;display:grid;grid-template:auto auto minmax(0,1fr) auto auto/minmax(0,1fr) 348px;height:calc(100dvh - var(--top) - var(--bot));min-height:520px}
 .v-plan .bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 14px;border-bottom:1px solid var(--line)}
 .v-plan .bar h1{font-size:18px;line-height:1.3;letter-spacing:0;white-space:nowrap}.v-plan .bar .gap{flex:1}.v-plan .floors button{display:inline-flex;align-items:center;justify-content:center;min-width:44px}
 .v-plan .tog{display:flex;gap:4px 14px;flex-wrap:wrap}.v-plan .tog label{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;cursor:pointer;white-space:nowrap}

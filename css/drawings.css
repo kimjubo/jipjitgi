@@ -1,4 +1,4 @@
-.v-drawings.view{max-width:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;height:calc(100dvh - var(--top));min-height:560px}
+.v-drawings.view{max-width:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;height:calc(100dvh - var(--top) - var(--bot));min-height:560px}
 .v-drawings .dhead{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
 .v-drawings .dhead h1{font-size:22px}
 .v-drawings .dhead p{flex:1 1 320px;font-size:14px;color:var(--mute)}
