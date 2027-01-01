@@ -41,11 +41,11 @@ function best(A, cands, opt = {}) {
 /* ---------- 방 찾기 ---------- */
 /** 부르는 말 → {fi, r} | {many:[…]} | {none:글} */
 export function findRef(p, q, ctx = {}) {
-  const fs = floorsOf(p), all = fs.flatMap((f, fi) => f.rooms.map(r => ({ fi, r }))), here = ctx.at ?? 0, want = ctx.floor === 'up' ? here + 1 : ctx.floor === 'down' ? here - 1 : ctx.floor;
+  const fs = floorsOf(p), every = fs.flatMap((f, fi) => f.rooms.map(r => ({ fi, r }))), home = ctx.unit && ctx.units?.find(u => u.name === ctx.unit), all = home ? every.filter(v => home.rooms.some(r => r.id === v.r.id)) : every, here = ctx.at ?? 0, want = ctx.floor === 'up' ? here + 1 : ctx.floor === 'down' ? here - 1 : ctx.floor;
   if (want !== undefined && !fs[want]) return { none: `${want + 1}층이 없어` }; const pool = want === undefined ? all : all.filter(v => v.fi === want), word = String(q?.word || q?.name || '방');
   if (q?.how === 'sel') { const v = all.find(v => v.r.id === ctx.sel); return v || { none: '방을 먼저 눌러서 골라 놓고 말해' }; }
-  const exact = q.id && all.find(v => v.r.id === q.id); if (exact && (want === undefined || exact.fi === want)) return exact;
-  const type = q.type || exact?.r.type || Object.keys(ROOM_TYPES).find(t => ROOM_TYPES[t].label === word), key = s => String(s).replace(/[\s·]/g, ''), named = pool.filter(v => key(v.r.name) === key(word)); if (named.length === 1) return named[0];
+  const exact = q.id && all.find(v => v.r.id === q.id); const twin = ctx.units && exact && !q.sure && pool.filter(v => v.r.name === exact.r.name).length > 1; if (exact && !twin && (want === undefined || exact.fi === want)) return exact;
+  const type = q.type || (exact || (q.id && every.find(v => v.r.id === q.id)))?.r.type || Object.keys(ROOM_TYPES).find(t => ROOM_TYPES[t].label === word), key = s => String(s).replace(/[\s·]/g, ''), named = pool.filter(v => key(v.r.name) === key(word)); if (named.length === 1) return named[0]; if (ctx.units && named.length > 1) { const mine = ctx.units.find(u => u.rooms.some(r => r.id === ctx.sel)), own = mine ? named.filter(v => mine.rooms.some(r => r.id === v.r.id)) : []; return own.length === 1 ? own[0] : { many: [...named].sort((a, b) => (b.fi === here) - (a.fi === here)) }; }
   let L = pool.filter(v => q.how === 'any' ? [...SLEEP, 'study'].includes(v.r.type) : v.r.type === type), lone = r => { const d = derive(p).floors.find(f => f.rooms.some(v => v.id === r.id)), t = links(d).get(r.id).map(l => findRoom(d, l.to)?.type); return t.length && t.every(v => [...SLEEP, 'dress'].includes(v)); };
   if (q.how === 'any' && ctx.sel) { const v = L.find(v => v.r.id === ctx.sel); if (v) return v; }
   if (q.how === 'own') { const o = L.filter(v => lone(v.r)); if (o.length) L = o; } if (q.how === 'guest' || (type === 'bath' && !q.how && L.length > 1)) { const o = L.filter(v => !lone(v.r)); if (o.length) L = o; }

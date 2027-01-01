@@ -5,9 +5,11 @@ import { fit, PLAN_BOX, underlay, outerDims, corner, Labels, roomNames, blockWal
 import { framing, anchorsOf, joist, rafter, header, cut, slabSpan, pitchOf, membersOf, slabTop, isFrame, sysOf } from './sys/struct-calc.js';
 import { layers } from './details/common.js';
 import { roofGeom } from './axon.js';
+import { bld } from './units.js';
 import { wallElevs } from './sys/struct-elev.js';
 import { detailSheet } from './sys/struct-detail.js';
 import { drainModel, supplyModel } from './sys/pipe.js';
+import { pilotiSheet } from './sys/piloti.js';
 import { outlineLoops, unionRects } from '../core/model.js';
 
 const OK = '구조계산이 아닌 대표값. 크기·간격·철근은 구조기술사 확인(구조도)이 먼저다.';
@@ -31,7 +33,7 @@ function foundation(project, d) {
   // 앵커볼트
   if (fr) for (const w of f.walls.filter(w => w.ext || S.has(w.id))) { for (const u of anchorsOf(w)) { const p = t.P(w.dir === 'h' ? [u, w.at + wsh(w)] : [w.at + wsh(w), u]); s += circle(...p, .55, { fill: '#000', stroke: 'none' }); } }
   // 관통 슬리브
-  const D = drainModel(project, d), slv = [], bbx = f.bbox, mark = (p, name, dia, within) => { slv.push([String(slv.length + 1), name, String(dia), nf(p[0] - bbx.x), nf(p[1] - bbx.y)]); const q = t.P(p); lab.dot(...q, 1.6); lab.add(...q, String(slv.length), { size: 2.2, r: 1.5, pri: 8, bg: true, bold: true }); }; for (const g of D?.groups || []) { if (g.up) { const p = t.P(g.stack); s += circle(...p, 1.5, { w: LW.main, fill: '#fff' }) + line(p[0] - 1, p[1] + 1, p[0] + 1, p[1] - 1, { w: LW.thin }); mark(g.stack, `${g.floor.name} ${g.room.name} 입상`, 125); continue; } for (const q of g.list) { const p = t.P([q.x, q.y]); s += circle(...p, 1.1, { w: LW.main, fill: '#fff' }); mark([q.x, q.y], `${g.room.name} ${q.name}`, q.drain >= 100 ? 125 : 75); } }
+  const D = drainModel(project, d), slv = [], bbx = f.bbox, mark = (p, name, dia, within) => { slv.push([String(slv.length + 1), name, String(dia), nf(p[0] - bbx.x), nf(p[1] - bbx.y)]); const q = t.P(p); lab.dot(...q, 1.6); lab.add(...q, String(slv.length), { size: 2.2, r: 1.5, pri: 8, bg: true, bold: true }); }; for (const g of D?.groups || []) { if (g.over) continue; if (g.up) { const p = t.P(g.stack); s += circle(...p, 1.5, { w: LW.main, fill: '#fff' }) + line(p[0] - 1, p[1] + 1, p[0] + 1, p[1] - 1, { w: LW.thin }); mark(g.stack, `${g.floor.name} ${g.room.name} 입상${g.tops ? ' 겸용' : ''}`, 125); continue; } for (const q of g.list) { const p = t.P([q.x, q.y]); s += circle(...p, 1.1, { w: LW.main, fill: '#fff' }); mark([q.x, q.y], `${g.room.name} ${q.name}`, q.drain >= 100 ? 125 : 75); } }
   const sp = supplyModel(project, d).floors[0]?.src; if (sp) { const p = t.P([sp.x, sp.y]); s += rect(p[0] - 1.4, p[1] - 1.4, 2.8, 2.8, { w: LW.main, fill: '#fff' }); mark([sp.x, sp.y], '급수 인입', 75); }
   s += outerDims(f, t); roomNames(f, t, lab, null, { fill: '#777' }); s += lab.draw();
   // 이음선 바깥 치수
@@ -40,7 +42,7 @@ function foundation(project, d) {
   const tcol = [{ w: 7, label: 'No', align: 'middle' }, { w: 25, label: '슬리브' }, { w: 10, label: '지름', align: 'middle' }, { w: 12, label: '동쪽으로', align: 'end' }, { w: 12, label: '남쪽으로', align: 'end' }], per = slv.length > 8 ? Math.ceil(slv.length / 2) : slv.length, two = per < slv.length, tx = AREA.x + AREA.w - 1 - (two ? 134 : 66); // 위치표: 북서쪽 모서리 벽 중심선에서 잰 거리
   if (slv.length) s += [slv.slice(0, per), slv.slice(per)].filter(r => r.length).map((r, i) => table(tx + i * 68, AREA.y + 204, tcol, r, { size: 1.8, row: Math.min(4.6, 50 / (r.length + 2)) }).svg).join('');
   const top = slabTop(project); s += corner(t, project) + viewTitle(AREA.x + 90, AREA.y + 199, '기초 평면도', t.scale);
-  return [sheet({ id: 'S-101', no: 'S-101', title: '기초 평면도', scale: t.scale, project, body: s, notes: [OK, `${F.type}. 콘크리트 윗면 높이 GL+${nf(top)}, 1층 마감 바닥 GL+${nf(F.height)}. 그 사이는 난방 바닥층.`, mat ? `기초판 ${T}T, 위아래 두 겹 D13@200 가로세로. 둘레에 깊이 GL-${nf(F.depth)} 동결선 벽.` : `${pad ? '독립기초+기초보' : '줄기초'} 폭 ${ft}, 두께 250, 가로 D13@150, 세로 3-D13. 위 벽 D13@200. 바닥판 ${T}T.`, `기초 바닥은 지역 동결심도(땅이 어는 깊이)보다 깊어야 함. 지금 ${nf(F.depth)}. 지역 값은 지자체·건축사 확인.`, '콘크리트 25-24-150(골재 25mm, 강도 24MPa, 슬럼프 150mm), 철근 SD400(대표값).', '흙에 닿는 면 철근 덮임은 두껍게(대표값 75~80). 받침(스페이서) 필수.', '슬리브 위치표는 북서쪽(왼쪽 위) 모서리 벽 중심선에서 잰 거리. M-102와 맞춘다. 붓기 전에 줄자로 두 번 잰다. 나중에 뚫으면 철근이 끊김.', '땅 버티는 힘(지내력)은 시험으로 확인. 논·매립지면 지반조사가 먼저.', ...(fr ? ['앵커볼트는 끝에서 300 안쪽 하나씩, 그 사이 1,200 이하. 문 자리는 피한다.'] : []), '배근 끝나면 감리자 검측 뒤 콘크리트. 사진을 남긴다.'] })];
+  return [sheet({ id: 'S-101', no: 'S-101', title: '기초 평면도', scale: t.scale, project, body: s, notes: [OK, `${F.type}. 콘크리트 윗면 높이 GL+${nf(top)}, 1층 마감 바닥 GL+${nf(F.height)}. 그 사이는 난방 바닥층.`, mat ? `기초판 ${T}T, 위아래 두 겹 D13@200 가로세로. 둘레에 깊이 GL-${nf(F.depth)} 동결선 벽.` : `${pad ? '독립기초+기초보' : '줄기초'} 폭 ${ft}, 두께 250, 가로 D13@150, 세로 3-D13. 위 벽 D13@200. 바닥판 ${T}T.`, `기초 바닥은 지역 동결심도(땅이 어는 깊이)보다 깊어야 함. 지금 ${nf(F.depth)}. 지역 값은 지자체·건축사 확인.`, '콘크리트 25-24-150(골재 25mm, 강도 24MPa, 슬럼프 150mm), 철근 SD400(대표값).', '흙에 닿는 면 철근 덮임은 두껍게(대표값 75~80). 받침(스페이서) 필수.', '슬리브 위치표는 북서쪽(왼쪽 위) 모서리 벽 중심선에서 잰 거리. M-102와 맞춘다. 붓기 전에 줄자로 두 번 잰다. 나중에 뚫으면 철근이 끊김.', '땅 버티는 힘(지내력)은 시험으로 확인. 논·매립지면 지반조사가 먼저.', ...(fr ? ['앵커볼트는 끝에서 300 안쪽 하나씩, 그 사이 1,200 이하. 문 자리는 피한다.'] : []), '배근 끝나면 감리자 검측 뒤 콘크리트. 사진을 남긴다.', ...(bld(project, d).posts.length ? ['필로티 기둥 밑 독립기초는 S-104를 본다. 이 도면은 1층 벽 아래만 그린 것.'] : [])] })];
 }
 
 /* ---------- S-102 골조·장선 / 슬래브 ---------- */
@@ -110,5 +112,5 @@ function roofPlan(project, d) {
 
 export function sheets(project, d) {
   const fs = liveFloors(d); if (!fs.length) return [];
-  return [...foundation(project, d), ...fs.map(f => floorPlan(project, d, f)), ...roofPlan(project, d), ...wallElevs(project, d), ...detailSheet(project, d)];
+  return [...foundation(project, d), ...fs.map(f => floorPlan(project, d, f)), ...roofPlan(project, d), ...pilotiSheet(project, d), ...wallElevs(project, d), ...detailSheet(project, d)];
 }

@@ -39,3 +39,10 @@ SVG 도면은 종이라서 항상 흰 바탕 검은 선.
 최종 답은 짧게: 만든 파일, 다른 모듈에 알릴 점, 남은 문제.
 
 - 예외 하나: `js/place/*`(실제 땅에 세우기)는 카카오 지도 SDK와 오버추어 건물 자료(`js/place/around.js`, PMTiles를 필요한 만큼만 읽음)를 부른다. `blocks.js`는 건물 생김새, `stage.js`의 `photoRoofs()`는 위성사진을 지붕 높이로 올린다. 읽기 시험은 `test/around.mjs`(`LIVE=1`이면 서버까지). 막힌 곳에서는 안내만 보인다. 시험은 `test/place.mjs`.
+
+## 건물 종류·세대 (2027-01)
+- `project.house.use` = `js/data/uses.js` USES 열쇠(house·duplex·multi·villa·shophouse·shopvilla·shop). `useOf(p)`, `useId(p)`, `isComplex(p)`. 옛 파일에는 없을 수 있으니 항상 이 함수로 읽는다.
+- 세대는 저장하지 않는다. `js/core/units.js` `unitsOf(d)` 가 평면에서 집·가게·공용으로 나눈다. 경계는 현관문·유리문. 공용 계단·엘리베이터는 방 종류 `core`(공용 복도)에 오픈으로 잇는다. 집 안 계단은 그 집 것.
+- 필로티 주차는 방이 아니다. 1층이 2층보다 작아 빈 자리가 `pilotiOf(d, unionRects)`. 연면적에 안 들어간다.
+- 방 종류 shop(가게)·office(사무실)·core(공용 복도), 문 종류 '유리문'(가게 출입문)이 새로 생겼다.
+- use 가 house 이면 모든 결과가 예전과 똑같아야 한다.

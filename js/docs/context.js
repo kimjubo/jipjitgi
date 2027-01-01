@@ -1,5 +1,7 @@
 // 서류 화면이 쓰는 계산값 묶음. 다른 엔진이 없거나 실패해도 서류 체크는 돌아가야 한다.
-import { permitPath, coverageArea, parkingNeed } from '../engine/rules.js';
+import { permitPath, coverageArea, parkingFor } from '../engine/rules.js';
+import { legalUse, unitText, floorUse } from '../engine/uses-rules.js';
+import { useOf } from '../data/uses.js';
 import { effectiveSite } from '../engine/sitegeo.js';
 import { applyPrices, computeBOQ } from '../engine/boq.js';
 import { STAGES } from '../data/stages.js';
@@ -14,7 +16,7 @@ export const loadContext = () => ready;
 /** heavy=true면 자재·공정까지 계산(문서 만들 때만) */
 export function makeContext(store, heavy = false) {
   const p = store.project, d = store.derived, e = store.ext('docs', INIT), pp = permitPath(p, d), base = docContext(p, d, pp, e.cond);
-  const c = { ...base, p, d, items: e.items, docs: judgeDocs(base), cover: coverageArea(d), siteNet: Math.max(.01, effectiveSite(p.site)), park: parkingNeed(d.areas.gross), start: '', end: '', noisy: [], boq: [], wheres: [], stages: [] };
+  const c = { ...base, p, d, items: e.items, docs: judgeDocs(base), cover: coverageArea(d), siteNet: Math.max(.01, effectiveSite(p.site)), park: parkingFor(p, d).cars, use: useOf(p).name, legal: legalUse(p, d), units: unitText(p, d), floorUse: f => floorUse(p, d, f), start: '', end: '', noisy: [], boq: [], wheres: [], stages: [] };
   if (!heavy) return c;
   try { c.boq = applyPrices(computeBOQ(p, d), store.ext('materials', { prices: {} }).prices); c.wheres = [...new Set(c.boq.filter(b => b.orderQty > 0).map(b => b.where))]; c.stages = STAGES.filter(s => c.boq.some(b => b.stage === s.id)).map(s => [s.id, s.name]); } catch (x) { console.warn('자재 계산 실패', x); }
   try { if (sched) { const ts = sched.computeSchedule(p, d), of = id => ts.filter(t => t.stage === id), lo = a => new Date(Math.min(...a.map(t => +t.start))), hi = a => new Date(Math.max(...a.map(t => +t.end)));

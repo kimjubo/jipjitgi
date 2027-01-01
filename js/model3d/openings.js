@@ -4,14 +4,16 @@ import { ROOM_TYPES } from '../core/model.js';
 import { Geo, S, ST } from './geo.js';
 import { at, rbox } from './shell.js';
 import { onLift, liftDoorAt } from './lift.js';
+import { manyUnits } from '../drawings/units.js';
+import { glassDoorAt } from './shops.js';
 const N = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }, K = 1 / 1000;
 const basis = w => { const h = w.dir === 'h', n = w.ext ? N[w.face] : h ? [0, 1] : [1, 0]; return { p: h ? [0, w.at] : [w.at, 0], dx: h ? 1 : 0, dy: h ? 0 : 1, nx: n[0], ny: n[1] }; };
 const slide = s => /미닫이|미서기|슬라이딩|포켓|연동|중문/.test(s || '');
 
 export function buildOpenings(P, d, W) {
-  const movers = [], snaps = [];
+  const movers = [], snaps = [], many = !!manyUnits(d);
   for (const f of d.floors) for (const w of f.walls) for (const o of w.openings) { P.key = P.walls.of.get(w); const r = basis(w), c = w.dir === 'h' ? o.x : o.y, z = f.z0 + (o.sill || 0); for (const s of [-1, 1]) for (const zz of [z, z + o.h]) snaps.push({ p: at(r, c + s * o.w / 2, (w.ext ? 1 : 0) * w.thick / 2, zz), floor: f.index });
-    if (o.kind === 'window') windowAt(P, f, w, o, r, c, z, W); else if (o.kind === 'door' && onLift(f, w)) liftDoorAt(P, f, w, o, r, c, movers); else if (o.kind === 'door') doorAt(P, f, w, o, r, c, W, movers); else openAt(P, f, w, o, r, c); }
+    if (o.kind === 'window') windowAt(P, f, w, o, r, c, z, W); else if (o.kind === 'door' && onLift(f, w)) liftDoorAt(P, f, w, o, r, c, movers); else if (o.kind === 'door') doorAt(P, f, w, o, r, c, W, movers, many); else openAt(P, f, w, o, r, c); }
   P.key = null; return { movers, snaps };
 }
 /** 네모 틀 */
@@ -30,8 +32,9 @@ function windowAt(P, f, w, o, r, c, z, W) {
   else { const fix = /고정|픽스|FIX/i.test(o.style), n = o.w > 2000 ? 2 : 1, q = (b - a) / n; for (let i = 0; i < n; i++) { const u0 = a + i * q, u1 = u0 + q, k = fix ? 14 : 48; ring(g, r, u0, u1, lo, hi, dc - 24, dc + 30, k); pane(gl, r, u0 + k, u1 - k, lo + k, hi - k, dc); if (!fix) rbox(P.g('opening', f.index, S([ST.window, 'handle'])), r, (u0 + u1) / 2 - 60, (u0 + u1) / 2 + 60, dc - 48, dc - 24, lo + 12, lo + 34); } }
   if (w.ext) liner(P, f, w, o, r, c, z, dc - D, (o.sill || 0) > 250);
 }
-function doorAt(P, f, w, o, r, c, W, movers) {
+function doorAt(P, f, w, o, r, c, W, movers, many) {
   const ext = w.ext, from = ext ? ST.window : ST.interior, T = w.thick, z0 = f.z0, z1 = z0 + o.h, s0 = c - o.w / 2, s1 = c + o.w / 2, fr = P.g('opening', f.index, S([from, ext ? 'frame' : 'inner'])), sl = slide(o.style), sw = doorSwing(o, w, f), along = [r.dx, r.dy], v = w.dir === 'h' ? [0, sw.v] : [sw.v, 0], nSign = v[0] * r.nx + v[1] * r.ny, mid = /중문|연동/.test(o.style);
+  if (o.style === '유리문') return glassDoorAt(P, f, w, o, r, c, W, movers, sw, v, nSign); const fire = many && !ext && o.style === '현관문'; // 공용 복도 쪽 집 현관문은 민짜 방화문
   const dc = ext ? T / 2 - 90 : 0, dh = ext ? 60 : T / 2 + 8, J = 38; rbox(fr, r, s0, s0 + J, dc - dh, dc + dh, z0, z1); rbox(fr, r, s1 - J, s1, dc - dh, dc + dh, z0, z1); rbox(fr, r, s0, s1, dc - dh, dc + dh, z1 - J, z1);
   if (ext) { rbox(fr, r, s0, s1, dc - 60, dc + 70, z0 - 20, z0 + 18); liner(P, f, w, o, r, c, z0, dc - 60, false); }
   else for (const q of [-1, 1]) { const a = q * T / 2, b = q * (T / 2 + 13), g = fr, k = 55; rbox(g, r, s0 - k, s0 + 2, a, b, z0, z1 + k); rbox(g, r, s1 - 2, s1 + k, a, b, z0, z1 + k); rbox(g, r, s0, s1, a, b, z1 - 2, z1 + k); }
@@ -40,9 +43,9 @@ function doorAt(P, f, w, o, r, c, W, movers) {
   if (sl && mid) { const q = (o.w - 2 * J) / 3; for (let i = 0; i < 3; i++) { const g = new Geo(), gl = new Geo(), L = q * K + .02, e = .028; g.box(0, 0, -.014, e, H, .014); g.box(L - e, 0, -.014, L, H, .014); g.box(e, 0, -.014, L - e, .09, .014); g.box(e, H - e, -.014, L - e, H, .014); g.box(e, H * .42, -.012, L - e, H * .42 + .02, .012); gl.face([[e, .09, 0], [L - e, .09, 0], [L - e, H - e, 0], [e, H - e, 0]], [0, 0, 1]);
       const pos = s => { const p = at(r, s, (i - 1) * 34, 0); return [p[0], y0, p[2]]; }, a = ang(...along); push([['dark', g], ['glass', gl]], { rot: a, pos: pos(s0 + J + i * q) }, { rot: a, pos: pos(s0 + J + (sw.h < 0 ? 2 : 0) * q + (i - 1) * 12) }); } return; }
   if (sl) { const g = new Geo(), k = new Geo(), L = o.w * K; g.box(0, 0, -.018, L, H + .03, .018); k.box(L / 2 - .02 + (sw.h * L) * .38, .9, -.03, L / 2 + .02 + (sw.h * L) * .38, 1.15, .03); const y = nSign * (T / 2 + 40), a = ang(...along), pos = s => { const p = at(r, s, y, 0); return [p[0], y0, p[2]]; }; push([['door', g], ['handle', k]], { rot: a, pos: pos(s0) }, { rot: a, pos: pos(s0 - sw.h * o.w * .94) }); rbox(fr, r, Math.min(s0, s0 - sw.h * o.w), Math.max(s1, s1 - sw.h * o.w), nSign * T / 2, nSign * (T / 2 + 70), z1 + 4, z1 + 44); return; }
-  const two = /양개|양여닫이/.test(o.style), leaf = (h, L) => { const g = new Geo(), k = new Geo(), e = .02; g.box(0, 0, -e, L, H, e); if (!ext) { for (const s of [-1, 1]) for (const [a, b] of [[.12, .42], [.47, .95]]) g.box(.12, H * a, s * e, L - .12, H * b - .02, s * (e + .006)); } else { k.box(.1, .3, e, .13, H - .3, e + .006); k.box(L * .52, H * .55, -e - .005, L * .62, H * .92, e + .005); }
+  const two = /양개|양여닫이/.test(o.style), leaf = (h, L) => { const g = new Geo(), k = new Geo(), e = .02; g.box(0, 0, -e, L, H, e); if (fire) ; else if (!ext) { for (const s of [-1, 1]) for (const [a, b] of [[.12, .42], [.47, .95]]) g.box(.12, H * a, s * e, L - .12, H * b - .02, s * (e + .006)); } else { k.box(.1, .3, e, .13, H - .3, e + .006); k.box(L * .52, H * .55, -e - .005, L * .62, H * .92, e + .005); }
     if (ext) k.box(L - .13, .55, e, L - .1, 1.65, e + .05); for (const s of [-1, 1]) k.box(L - .17, .98, s * e, L - .05, 1.0, s * (e + .045)); k.box(L - .075, .96, -e - .02, L - .05, 1.03, e + .02);
-    const dir = along.map(q => q * -h), a = ang(...dir), b = ang(...v); let dlt = b - a; dlt = Math.atan2(Math.sin(dlt), Math.cos(dlt)); const p = at(r, c + h * (o.w / 2 - J), ext ? dc + nSign * 20 : nSign * (T / 2 - 20), 0), pos = [p[0], y0, p[2]]; push([[ext ? 'entrydoor' : 'door', g], ['handle', k]], { rot: a, pos }, { rot: a + dlt * .96, pos }); };
+    const dir = along.map(q => q * -h), a = ang(...dir), b = ang(...v); let dlt = b - a; dlt = Math.atan2(Math.sin(dlt), Math.cos(dlt)); const p = at(r, c + h * (o.w / 2 - J), ext ? dc + nSign * 20 : nSign * (T / 2 - 20), 0), pos = [p[0], y0, p[2]]; push([[fire ? 'firedoor' : ext ? 'entrydoor' : 'door', g], ['handle', k]], { rot: a, pos }, { rot: a + dlt * .96, pos }); };
   if (two) { leaf(-1, (o.w / 2 - J) * K); leaf(1, (o.w / 2 - J) * K); } else leaf(sw.h, (o.w - 2 * J) * K);
 }
 /** 뚫린 곳이 보이드에 닿으면 난간 */

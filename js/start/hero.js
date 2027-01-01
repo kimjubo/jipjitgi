@@ -1,4 +1,5 @@
 // 첫 화면의 집 그림. 1) 배경 없는 3D(분홍 위에 모형처럼) 2) renderThumb 3) SVG 입면. 앞 단계가 안 되면 다음으로 내려간다.
+import { isComplex } from '../data/uses.js';
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
 export const hasWebGL = () => { try { const g = document.createElement('canvas').getContext('webgl2'); g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g; } catch { return false; } };
@@ -28,6 +29,8 @@ function clipRect(poly, [x0, x1, y0, y1]) {
     poly.forEach((a, k) => { const b = poly[(k + 1) % poly.length], A = (a[i] - v) * s, B = (b[i] - v) * s; if (A >= 0) out.push(a); if ((A >= 0) !== (B >= 0)) { const t = A / (A - B); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); poly = out; }
   return poly;
 }
+/** 어느 쪽에서 볼까: 집은 남쪽, 여러 집·가게 건물은 길 쪽(가게 앞) */
+function lookFrom(p, d) { const f = isComplex(p) && d.edges.find(e => e.road)?.face; return f === 'N' ? [-.6, .4, -.78] : f === 'E' ? [.78, .4, .6] : f === 'W' ? [-.78, .4, .6] : [-.6, .4, .78]; }
 /** 땅 한 조각 위에 집만 놓은 투명 배경 3D. 실패하면 throw */
 async function cutout(p, d, w, h, ratio) {
   const THREE = await import('three'), [{ createMats }, { buildHouse }, { makeRenderer, makeStage, heroCamera }, { sunAt, azToPlan }] = await Promise.all(['materials', 'build', 'viewer', 'sky'].map(n => import(`../model3d/${n}.js`)));
@@ -44,7 +47,7 @@ async function cutout(p, d, w, h, ratio) {
     st.setSun(s.alt, new THREE.Vector3(v[0] * Math.cos(a), Math.sin(a), v[1] * Math.cos(a)), new THREE.Vector3(b.ctx.center[0], 0, b.ctx.center[1]), Math.min(30, b.ctx.radius + 6));
     st.sky.visible = false; st.scene.fog = null; st.scene.background = null;
     const view = b.box.clone(); land.forEach(([x, y]) => view.expandByPoint(new THREE.Vector3(x, -.6, y)));
-    const cam = new THREE.PerspectiveCamera(30, w / h, .1, 900), q = heroCamera(cam, view, w / h, [-.6, .4, .78], 1.0); cam.position.copy(q.pos); cam.lookAt(q.target);
+    const cam = new THREE.PerspectiveCamera(30, w / h, .1, 900), q = heroCamera(cam, view, w / h, lookFrom(p, d), 1.0); cam.position.copy(q.pos); cam.lookAt(q.target);
     r.shadowMap.needsUpdate = true; r.render(st.scene, cam);
     const out = document.createElement('canvas'); out.width = r.domElement.width; out.height = r.domElement.height; out.getContext('2d').drawImage(r.domElement, 0, 0); slab.geometry.dispose(); slab.material.dispose(); return out;
   } finally { b?.dispose(); mats?.dispose(); st?.dispose?.(); r?.dispose(); r?.forceContextLoss(); }

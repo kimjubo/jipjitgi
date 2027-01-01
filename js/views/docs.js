@@ -5,6 +5,7 @@ import { PHASES, LINKS, CONDS, NEED, DOCS_AS_OF, condDefaults } from '../data/do
 import { makeContext, loadContext, INIT } from '../docs/context.js';
 import { maker, TEMPLATES } from '../docs/maker.js';
 import { looksPrivate } from '../docs/render.js';
+import { docsNote } from '../docs/uses-docs.js';
 
 const STATUS = [['', '아직'], ['doing', '준비 중'], ['done', '끝'], ['skip', '필요 없음']];
 const SHOW = [['todo', '할 일'], ['need', '필요'], ['maybe', '확인'], ['done', '끝'], ['no', '해당 없음'], ['all', '전부']];
@@ -45,7 +46,7 @@ export async function mount(root, ctx) {
     cond.replaceChildren(box, block); drawBlock();
   }
   const block = h('div');
-  const drawBlock = () => block.replaceChildren(...(c.mode === 'self' && !c.pp.selfBuild.ok ? [note('fail', c.pp.selfBuild.why + '. 아래 목록은 시공사에 맡기는 기준으로 바꿨어.')] : []));
+  const drawBlock = () => block.replaceChildren(...(c.mode === 'self' && !c.pp.selfBuild.ok ? [note(c.F ? 'info' : 'fail', c.pp.selfBuild.why + '. 아래 목록은 시공사에 맡기는 기준으로 바꿨어.')] : []), ...(c.F ? [note('info', docsNote(c.F))] : []));
   function drawPhases() {
     const item = (id, name, t) => h('button', { type: 'button', 'aria-pressed': String(phase === id), onclick: () => { phase = id; drawPhases(); drawList(); } }, h('span', name), h('small', `${t.done}/${t.all}`));
     phases.replaceChildren(item('all', '전체', tally(c.docs)), ...PHASES.map(p => item(p.id, p.name, tally(c.docs.filter(x => x.phase === p.id)))));

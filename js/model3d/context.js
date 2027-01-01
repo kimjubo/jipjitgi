@@ -4,6 +4,8 @@ import { polyArea } from '../core/model.js';
 import { Geo, S } from './geo.js';
 import { rng } from './textures.js';
 import { leaves } from './interior.js';
+import { isComplex } from '../data/uses.js';
+import { parkPlan, yardLines } from './shops.js';
 const K = 1 / 1000, A = k => S([0, k]);
 const inside = (p, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 const rot = (o, u, v, ux, uy) => [o[0] + ux * u - uy * v, o[1] + uy * u + ux * v];
@@ -26,9 +28,10 @@ export function buildContext(P, project, d, porches, lite = false) {
   for (const q of porches) { const o = [q.c[0] + hp[0], q.c[2] + hp[1]], n = q.n; let best = 1e9, road = false; d.edges.forEach(e => { const den = n[0] * e.outward[0] + n[1] * e.outward[1]; if (den < .05) return; const t = ((e.a[0] * K - o[0]) * e.outward[0] + (e.a[1] * K - o[1]) * e.outward[1]) / den; if (t > -.5 && t < best) { best = t; road = !!e.road; } }); if (!road || best > 60) continue; best = Math.max(0, best); const w = Math.min(.75, q.hw), e = [o[0] + n[0] * best, o[1] + n[1] * best], s = [-n[1] * w, n[0] * w]; flat(G('path', 'paver'), [[o[0] + s[0], o[1] + s[1]], [e[0] + s[0], e[1] + s[1]], [e[0] - s[0], e[1] - s[1]], [o[0] - s[0], o[1] - s[1]]], .02); paths.push({ o, e, n }); }
   const onPath = (p, m) => paths.some(q => { const dx = q.e[0] - q.o[0], dy = q.e[1] - q.o[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - q.o[0]) * dx + (p[1] - q.o[1]) * dy) / L)); return Math.hypot(p[0] - q.o[0] - dx * t, p[1] - q.o[1] - dy * t) < m; });
   // 주차 자리와 차
-  let car = null; for (const e of roads) { if (car) break; const ux = (e.b[0] - e.a[0]) / e.len, uy = (e.b[1] - e.a[1]) / e.len, a = [e.a[0] * K, e.a[1] * K], n = e.outward, at = (u, v) => [a[0] + ux * u - n[0] * v, a[1] + uy * u - n[1] * v]; for (const u of rangeOut(e.len * K)) { const pts = [[u - 1.35, .2], [u + 1.35, .2], [u + 1.35, 5.3], [u - 1.35, 5.3], [u, 2.6], [u - 1.35, 2.6], [u + 1.35, 2.6]].map(q => at(...q)); if (pts.every(p => inside(p, poly) && !nearHouse(p, .3) && !onPath(p, 1.1))) { car = { pts, c: at(u, 2.7), n }; break; } } }
+  const many = isComplex(project) ? parkPlan(project, d) : null; if (many) { yardLines(G, many.yard); for (const q of many.cars) vehicle(G, q.c, q.n); } // 여러 집·가게는 법규 화면과 같은 칸
+  let car = null; for (const e of roads) { if (car || many) break; const ux = (e.b[0] - e.a[0]) / e.len, uy = (e.b[1] - e.a[1]) / e.len, a = [e.a[0] * K, e.a[1] * K], n = e.outward, at = (u, v) => [a[0] + ux * u - n[0] * v, a[1] + uy * u - n[1] * v]; for (const u of rangeOut(e.len * K)) { const pts = [[u - 1.35, .2], [u + 1.35, .2], [u + 1.35, 5.3], [u - 1.35, 5.3], [u, 2.6], [u - 1.35, 2.6], [u + 1.35, 2.6]].map(q => at(...q)); if (pts.every(p => inside(p, poly) && !nearHouse(p, .3) && !onPath(p, 1.1))) { car = { pts, c: at(u, 2.7), n }; break; } } }
   if (car) { flat(G('path', 'gravel'), car.pts.slice(0, 4), .016); vehicle(G, car.c, car.n); }
-  const busy = p => nearHouse(p, 2) || onPath(p, 1.6) || (car && Math.hypot(p[0] - car.c[0], p[1] - car.c[1]) < 3.6);
+  const busy = p => nearHouse(p, 2) || onPath(p, 1.6) || (car && Math.hypot(p[0] - car.c[0], p[1] - car.c[1]) < 3.6) || !!many?.yard.some(s => Math.hypot(p[0] - (s[0][0] + s[2][0]) * K / 2, p[1] - (s[0][1] + s[2][1]) * K / 2) < 3.6);
   // 나무
   const r = rng(77), T = (p, h, kind, seed, far) => tree(G('trees', kind), G('trees', 'bark'), p[0], p[1], h, seed, far, kind === 'pine');
   poly.forEach((p, i) => { const v = [c[0] - p[0], c[1] - p[1]], L = Math.hypot(...v) || 1, q = [p[0] + v[0] / L * 2.3, p[1] + v[1] / L * 2.3]; if (!busy(q) && inside(q, poly) && !(hs.length && q[1] > hs[0].y && q[0] > hs[0].x + hs[0].w / 2)) T(q, 3.6 + r() * 2, i % 2 ? 'leaf2' : 'leaf', i + 3); });
@@ -38,7 +41,7 @@ export function buildContext(P, project, d, porches, lite = false) {
   hills(G, c);
   // 사람: 어른 1.7m, 아이 1.1m
   const q = porches[0]; if (q) { const n = q.n, o = [q.c[0] + hp[0], q.c[2] + hp[1]], s = [-n[1], n[0]]; person(G, o[0] + n[0] * 1.1 + s[0] * 1.3, o[1] + n[1] * 1.1 + s[1] * 1.3, 1.7, 'person'); person(G, o[0] + n[0] * 1.5 + s[0] * 1.95, o[1] + n[1] * 1.5 + s[1] * 1.95, 1.1, 'person2'); }
-  const main = hs[0] && { x: Math.min(...hs.map(h => h.x)), y: Math.max(...hs.map(h => h.y + h.h)), w: Math.max(...hs.map(h => h.x + h.w)) - Math.min(...hs.map(h => h.x)) }; if (main) { const p = [main.x + main.w * .72, main.y + 2.4]; if (inside(p, poly)) person(G, ...p, 1.65, 'person2'); }
+  const main = hs[0] && { x: Math.min(...hs.map(h => h.x)), y: Math.max(...hs.map(h => h.y + h.h)), w: Math.max(...hs.map(h => h.x + h.w)) - Math.min(...hs.map(h => h.x)) }; if (main) { const p = [main.x + main.w * .72, main.y + 2.4]; if (!many && inside(p, poly)) person(G, ...p, 1.65, 'person2'); }
   return { center: c, radius: R };
 }
 const rangeOut = L => { const o = []; for (let u = 1.7; u < L - 1.7; u += .4) o.push(u); return o.reverse(); };

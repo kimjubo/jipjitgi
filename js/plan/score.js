@@ -2,12 +2,42 @@
 import { innerRect } from '../drawings/plan-parts.js';
 import { links, trueFace } from './advice.js';
 import { overlap } from './geom.js';
+import { isComplex } from '../data/uses.js';
+import { unitsOf, unitSummary } from '../core/units.js';
 const KO = { S: '남쪽', E: '동쪽', W: '서쪽', N: '북쪽' }, SUN = { S: 1, E: .8, W: .6, N: .35 }, SLEEP = ['bed', 'master'], WET = ['bath', 'kitchen', 'utility', 'boiler'];
 const clamp = v => Math.max(0, Math.min(1, v)), names = rs => rs.slice(0, 3).map(r => r.name).join(', ') + (rs.length > 3 ? ` 외 ${rs.length - 3}` : '');
 export const SCORE_NOTE = '법 기준이나 심사 점수가 아니야. 이 앱이 정한 잣대로 안끼리 견줘 보라고 매긴 참고 점수야.';
 
-/** → {total, parts:[{id, name, score, max:20, good:[글], bad:[글]}]} */
-export function scorePlan(project, d) {
+/** → {total, parts:[{id, name, score, max:20, good:[글], bad:[글]}]}. 여러 집 건물은 집마다 매겨 넓이로 평균 낸다 */
+export const scorePlan = (project, d) => isComplex(project) ? scoreBuilding(project, d) : scoreHome(project, d);
+/** 집 하나만 떼어 낸 모형: 그 집 방과 그 방에 닿은 벽만 남긴다 */
+function cutHome(d, u) {
+  const ids = f => new Set(u.rooms.filter(r => r.f.index === f.index).map(r => r.id));
+  return { floors: d.floors.map(f => { const s = ids(f); return { ...f, rooms: f.rooms.filter(r => s.has(r.id)), walls: f.walls.filter(w => w.rooms.some(id => s.has(id))) }; }), areas: { ...d.areas, gross: u.area } };
+}
+function scoreBuilding(project, d) {
+  const units = unitsOf(d), { homes, shops } = unitSummary(units); if (!homes.length) return scoreShops(d, units, shops);
+  const all = homes.map(u => ({ u, s: scoreHome(project, cutHome(d, u)) })), area = homes.reduce((s, u) => s + u.area, 0);
+  /** 같은 말은 한 번만. 몇 집만 그러면 어느 집인지 붙인다 */
+  const merge = (i, k) => { const m = new Map(); for (const { u, s } of all) for (const t of s.parts[i][k]) (m.get(t) || m.set(t, []).get(t)).push(u.name); return [...m].sort((a, b) => b[1].length - a[1].length).slice(0, 4).map(([t, n]) => n.length === homes.length ? t : `${t} (${n.slice(0, 3).join(', ')}${n.length > 3 ? ` 외 ${n.length - 3}집` : ''})`); };
+  const parts = all[0].s.parts.map((p, i) => ({ ...p, score: Math.round(all.reduce((s, v) => s + v.s.parts[i].score * v.u.area, 0) / area), good: merge(i, 'good'), bad: merge(i, 'bad') }));
+  return { total: parts.reduce((s, p) => s + p.score, 0), parts };
+}
+/** 집이 없는 상가·사무실: 갈래 이름과 수는 같게 두고 가게에 맞는 것을 본다 */
+function scoreShops(d, units, shops) {
+  const parts = [], n = shops.length || 1, add = (id, name, rate, good, bad) => parts.push({ id, name, max: 20, score: Math.round(20 * clamp(Number.isFinite(rate) ? rate : 0)), good: good.filter(Boolean), bad: bad.filter(Boolean) }), some = (us, t) => us.length && `${t}: ${names(us)}`;
+  const wallsOf = u => u.rooms.flatMap(r => r.f.walls.filter(w => w.ext && w.rooms.includes(r.id))), glass = u => wallsOf(u).flatMap(w => w.openings.filter(o => o.kind === 'window' || o.style === '유리문')).reduce((s, o) => s + o.w * o.h / 1e6, 0) / u.area, dim = shops.filter(u => glass(u) < .15);
+  add('sun', '유리와 빛', shops.reduce((s, u) => s + clamp(glass(u) / .2), 0) / n, [shops.length && !dim.length && '유리가 넓어서 밖에서 잘 보이고 밝아'], [!shops.length && '가게나 사무실이 없어', some(dim, '유리가 적어서 어두워')]);
+  const ground = shops.filter(u => u.floor === 0), shut = ground.filter(u => !u.outside), lift = d.floors.some(f => f.rooms.some(r => r.type === 'lift')), high = d.floors.length > 2 && !lift;
+  add('flow', '드나들기', (ground.length ? .6 * (1 - shut.length / ground.length) : 0) + (high ? .1 : .4), [ground.length && !shut.length && '1층 가게는 길에서 바로 들어가', lift && '엘리베이터로 위층까지 가'], [!ground.length && '1층에 가게가 없어', some(shut, '바깥에서 바로 못 들어가'), high && '위층까지 계단뿐이야']);
+  const wc = shops.filter(u => u.baths || units.some(c => c.kind === 'common' && c.rooms.some(r => r.type === 'bath' && u.floors.includes(r.f.index)))), none = shops.filter(u => !wc.includes(u)), own = shops.filter(u => u.rooms.some(r => ['storage', 'utility'].includes(r.type))), bare = shops.filter(u => !own.includes(u));
+  add('privacy', '화장실과 창고', (.7 * wc.length + .3 * own.length) / n, [shops.length && !none.length && '층마다 화장실이 가까워'], [some(none, '화장실이 없어'), some(bare, '창고가 없어')]);
+  const common = units.filter(u => u.kind === 'common').reduce((s, u) => s + u.area, 0), q = d.areas.gross ? common / d.areas.gross : 1, t = `같이 쓰는 자리가 전체의 ${Math.round(q * 100)}%`; add('hall', '공용 자리 비율', 1 - (q - .2) / .3, [q <= .3 && t], [q > .3 && t + '. 세를 못 받는 넓이야']);
+  const list = shops.flatMap(u => u.rooms.filter(r => ['shop', 'office'].includes(r.type))).map(r => { const I = innerRect(r, r.f), a = Math.min(I.w, I.h); return { r, q: a > 0 ? Math.max(I.w, I.h) / a : 9 }; }), sum = list.reduce((s, v) => s + v.r.area, 0), long = list.filter(v => v.q > 2.2);
+  add('shape', '가게 비례', list.reduce((s, v) => s + v.r.area * clamp(1 - (v.q - 2) / 1.5), 0) / sum, [list.length && !long.length && '너무 길쭉하지 않아 자리 놓기 쉬워'], [some(long.map(v => v.r), '길쭉해서 안쪽이 어두워')]);
+  return { total: parts.reduce((s, p) => s + p.score, 0), parts };
+}
+function scoreHome(project, d) {
   const north = project.site?.north || 0, fs = d.floors.filter(f => f.rooms.length), gs = new Map(fs.map(f => [f, links(f)])), rooms = fs.flatMap(f => f.rooms.map(r => ({ ...r, f }))), of = (...t) => rooms.filter(r => t.includes(r.type)), parts = [];
   const add = (id, name, rate, good, bad) => parts.push({ id, name, max: 20, score: Math.round(20 * clamp(Number.isFinite(rate) ? rate : 0)), good: good.filter(Boolean), bad: bad.filter(Boolean) });
 

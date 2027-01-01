@@ -1,5 +1,6 @@
 // 평면 캔버스 SVG 문자열. 좌표는 집 mm 그대로, 화면에서 일정한 굵기는 u(mm/px)를 곱해 만든다.
 import { ROOM_TYPES } from '../core/model.js';
+import { unitsOf } from '../core/units.js';
 import { esc } from '../core/ui.js';
 import { furnish, drawItem, drawStairs, drawLift, doorSwing, viewport } from '../drawings/plan-parts.js';
 import { lightGroups } from '../engine/rules.js';
@@ -53,9 +54,11 @@ export function drawPlan(project, d, S, view, { dragging } = {}) {
   if (lo) { s += `<g class="ghost">` + lo.rects.map(r => R(r.x, r.y, r.w, r.h, 'fill="var(--panel)"')).join('') + lo.walls.map(w => R(...wallBox(w), 'fill="var(--line)"')).join('');
     s += lo.rooms.filter(r => r.type === 'stairs' || r.type === 'lift').map(r => R(r.x, r.y, r.w, r.h, `fill="var(--pinkbg)" stroke="var(--pink)" stroke-width="${N(2 * u)}" stroke-dasharray="${N(6 * u)}"`)).join('') + '</g>'; }
   // 방 바닥
+  const mine = !!S.unit && new Set(unitsOf(d).find(u => u.id === S.unit)?.rooms.map(r => r.id));
   for (const r of f.rooms) { const sel = S.sel?.kind === 'room' && S.sel.id === r.id;
     s += R(r.x, r.y, r.w, r.h, r.type === 'void' ? 'fill="var(--bg)" fill-opacity=".6"' : `fill="${ROOM_TYPES[r.type]?.color || '#e8e8e4'}" fill-opacity="${lo ? .82 : 1}"`);
     if (r.type === 'void') s += L(r.x, r.y, r.x + r.w, r.y + r.h, `stroke="var(--mute)" stroke-width="${N(u)}"`) + L(r.x + r.w, r.y, r.x, r.y + r.h, `stroke="var(--mute)" stroke-width="${N(u)}"`);
+    if (mine && mine.has(r.id) && !sel) s += R(r.x, r.y, r.w, r.h, 'fill="var(--accent)" fill-opacity=".22"');
     if (sel) s += R(r.x, r.y, r.w, r.h, 'fill="var(--blue)" fill-opacity=".12"'); }
   // 가구·계단: 방이 그대로면 다시 계산하지 않는다
   const key = JSON.stringify([f.id, S.opts.furniture, f.height, project.house.system, project.house.finishes.heating, S.floor, f.rooms, f.walls.map(w => w.openings.map(o => [o.id, o.w, o.x, o.y, o.flip, o.style]))]);

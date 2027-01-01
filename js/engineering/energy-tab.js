@@ -1,6 +1,6 @@
 // 단열 탭: 단면 온도 그래프 + 층 편집이 주인공, 아래에 난방부하·난방비·판정
 import { h, btn, field, badge, note, segmented, toast, fmt } from '../core/ui.js';
-import { CITIES, FUELS, LIMITS, MATERIALS, WINDOWS, addInsulation, checkEnergy, enOpts, heatLoad, profile, uValue } from '../engine/energy.js';
+import { CITIES, FUELS, limitsOf, MATERIALS, WINDOWS, addInsulation, checkEnergy, enOpts, heatLoad, profile, uValue } from '../engine/energy.js';
 import { binder, count, resultList } from './list.js';
 import { sectionSvg } from './section-graph.js';
 
@@ -28,10 +28,10 @@ export function energyTab({ store }) {
       h('p.mute', '열전도율은 낮을수록 따뜻해. 0은 셈에서 빼는 얇은 막이나 공기길이야. 나무 뼈대 층은 뼈대로 새는 열까지 섞은 값이라 제품 카탈로그 숫자보다 높아.'));
   }
   function fit() { // 뼈대가 아닌 단열재 층을 두껍게
-    const cur = o(), lim = LIMITS[cur.climate][part], u = uValue(cur.layers[part], part); if (+u.U.toFixed(3) <= lim) return toast('이미 기준을 지켜');
+    const cur = o(), lim = limitsOf(store.project)[part], u = uValue(cur.layers[part], part); if (+u.U.toFixed(3) <= lim) return toast('이미 기준을 지켜');
     const i = u.rows.findIndex(r => !r.out && /단열재|EPS|XPS|우레탄 보드|미네랄/.test(r.n) && !/스터드|서까래/.test(r.n)), k = i >= 0 ? u.rows[i].k : .031, more = addInsulation(u.U, lim, k); edit(a => { if (i >= 0) a[i][1] = +a[i][1] + more; else a.splice(Math.max(1, a.length - 1), 0, ['비드법 2종 단열재(회색)', more, .031]); }); toast(`단열재 ${more}mm 더 넣었어`); }
   function drawGraph() {
-    const cur = o(), f = profile(cur.layers[part], part, { ti: cur.ti, rh: cur.rh, to: cur.to }), lim = LIMITS[cur.climate][part], ok = +f.U.toFixed(3) <= lim;
+    const cur = o(), f = profile(cur.layers[part], part, { ti: cur.ti, rh: cur.rh, to: cur.to }), lim = limitsOf(store.project)[part], ok = +f.U.toFixed(3) <= lim;
     bar.replaceChildren(segmented(PART, part, v => { part = v; shown = ''; draw(); }, '부위'), h('span.mute', `${cur.climate} 기준`));
     graph.innerHTML = sectionSvg({ f, c: { ti: cur.ti, to: cur.to }, px: graph.clientWidth || 640, ground: part === 'floor' });
     uBox.replaceChildren(h('div.big', h('b', f.U.toFixed(3)), h('span', 'W/㎡K')), h('div', h('p', badge(ok ? 'ok' : 'fail', ok ? '기준 통과' : '기준 미달'), ` 한도 ${lim.toFixed(3)} 이하`), h('p.mute', `전체 두께 ${fmt.n(f.thick)}mm, 안쪽 표면 ${fmt.n(f.Ts, 1)}도, 이슬점(물 맺히는 온도) ${fmt.n(f.dew, 1)}도`), f.wet && part !== 'floor' && h('p', badge('warn', '속 결로'), ` ${f.wetBetween.filter(Boolean).join('과 ')} 사이`)));
@@ -39,7 +39,7 @@ export function energyTab({ store }) {
   function drawLoss() {
     const cur = o(), H = heatLoad(store.project, store.derived, cur), P = [...H.parts].filter(x => x.W > 0).sort((a, b) => b.W - a.W), top = P[0]?.W || 1, F = H.fuel;
     loss.replaceChildren(h('h2', '난방부하와 난방비'), h('div.lossgrid', h('div', h('p.mute', `바깥 ${fmt.n(cur.to, 1)}도, 실내 ${fmt.n(cur.ti, 1)}도일 때 열이 새는 곳`), h('div.bars', P.map(x => h('div.barrow', h('span', x.name), h('div.track', h('i', { style: { width: Math.max(1, x.W / top * 100) + '%' } })), h('span.num', `${fmt.n(x.W)}W`), h('span.num.mute', fmt.n(x.W / H.W * 100) + '%')))), P[0] && h('p', h('b', '가장 많이 새는 곳: ' + P[0].name + '. '), { wall: '외벽 단열을 늘리면 바로 줄어.', window: '창 등급을 한 단계 올리거나 북쪽 창을 줄여.', air: cur.hrv ? '틈을 테이프로 막는 기밀 시공이 가장 싸게 먹혀.' : '열회수 환기장치를 달면 크게 줄어.', roof: '지붕 단열을 늘려.', floor: '바닥 단열을 늘려.' }[P[0].id] || '이음새 상세를 도면대로 지켜.')),
-      h('dl', h('dt', '난방부하'), h('dd', h('b', fmt.n(H.kW, 1) + 'kW'), ` 1㎡에 ${fmt.n(H.perM2)}W`), h('dt', '보일러'), h('dd', h('b', `${fmt.n(Math.ceil(H.boiler))}kW급`), H.boiler > H.need + .1 ? ` 온수(분당 10L를 35도 데우기)가 ${fmt.n(H.dhw, 0)}kW라 난방(${fmt.n(H.need, 1)}kW)보다 커` : ' 여유 25% 포함. 온수는 따로 확인'), h('dt', '1년 난방 열량'), h('dd', h('b', fmt.n(H.demand) + 'kWh'), ` 1㎡에 ${fmt.n(H.demandM2)}kWh`), h('dt', `${F.label} 사용량`), h('dd', `${fmt.n(F.amount)}${F.unit}`), h('dt', '1년 난방비'), h('dd', h('b.cost', '약 ' + fmt.man(F.cost)), ` 겨울 5개월로 나누면 달마다 ${fmt.man(F.cost / 5)}`))),
+      h('dl', H.units && h('dt', H.homes ? H.shops ? '집·가게마다' : '집마다' : '가게마다'), H.units && h('dd', H.units.map(u => h('div', h('b', `${u.name} ${fmt.n(u.kW, 1)}kW`), u.boiler ? ` 보일러 ${Math.ceil(u.boiler)}kW급` : ' 냉난방기'))), h('dt', H.units ? H.homes ? `집 ${H.homes}채 합` : '가게 합' : '난방부하'), h('dd', h('b', fmt.n(H.kW, 1) + 'kW'), ` 1㎡에 ${fmt.n(H.perM2)}W`), H.boiler > 0 && h('dt', H.units ? '보일러(집마다)' : '보일러'), H.boiler > 0 && h('dd', h('b', `${fmt.n(Math.ceil(H.boiler))}kW급`), H.boiler > H.need + .1 ? ` 온수(분당 10L를 35도 데우기)가 ${fmt.n(H.dhw, 0)}kW라 난방(${fmt.n(H.need, 1)}kW)보다 커` : ' 여유 25% 포함. 온수는 따로 확인'), h('dt', '1년 난방 열량'), h('dd', h('b', fmt.n(H.demand) + 'kWh'), ` 1㎡에 ${fmt.n(H.demandM2)}kWh`), h('dt', `${F.label} 사용량`), h('dd', `${fmt.n(F.amount)}${F.unit}`), h('dt', '1년 난방비'), h('dd', h('b.cost', '약 ' + fmt.man(F.cost)), ` 겨울 5개월로 나누면 달마다 ${fmt.man(F.cost / 5)}`))),
       h('p.mute', `${F.note}. 온수·취사·기본요금은 뺐고, 햇볕과 생활 습관에 따라 30% 넘게 달라져.`));
   }
   function draw() { rows = checkEnergy(store.project, store.derived); drawGraph(); drawEditor(); drawLoss(); list.draw(rows); B.sync(); const c = count(rows); sum.replaceChildren(h('h2', c.fail ? `고칠 것 ${c.fail}개` : '단열 기준 통과'), h('p.mute', rows.filter(r => r.status === 'fail').map(r => r.title).join(', ') || `결로·환기 주의 ${c.warn}개`)); }

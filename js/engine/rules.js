@@ -5,6 +5,9 @@ import { ROOM_TYPES, unionRects, wallThickness } from '../core/model.js';
 import { URBAN, roadExempt, roadNeeds, effectiveSite, edgeGaps, houseInside, sunCheck, parkingSpots, selfCrossing, ptSeg } from './sitegeo.js';
 import { floorCap } from '../site/capacity.js';
 import { LIFT, hasLift, liftOf } from './lift.js';
+import { isComplex } from '../data/uses.js';
+import { usePermit, useRules } from './uses-rules.js';
+export { parkingFor, parkingLayout } from './uses-rules.js';
 
 export const RULES_AS_OF = '2026-12-30';
 const Z = (bcr, farMin, far, house, note) => ({ bcr, farMin, far, house, note });
@@ -47,7 +50,7 @@ export function coverageArea(d) {
   d.roofs.forEach(r => { const g = r.overhang - 1000; if (g > 0) r.rects.forEach(q => rs.push({ x: q.x - g, y: q.y - g, w: q.w + 2 * g, h: q.h + 2 * g })); });
   return unionRects(rs).reduce((s, r) => s + r.w * r.h, 0) / 1e6;
 }
-/** 부설주차장 대수(다가구 제외 단독주택). 소수는 0.5 이상이면 1대 */
+/** 부설주차장 대수(다가구 제외 단독주택). 소수는 0.5 이상이면 1대. 다른 종류는 parkingFor(project, d) */
 export const parkingNeed = area => area <= 50 ? 0 : area <= 150 ? 1 : 1 + Math.round((area - 150) / 100);
 /** 농지보전부담금 어림. 공시지가(site.publicPrice)를 모르면 null */
 export function farmLevy(site, area) {
@@ -86,7 +89,8 @@ export function permitPath(project, d) {
     { id: 'approval', name: '사용승인', who: '건축주·건축사', time: '시·군 검사 일정 확인', desc: '이게 나와야 들어가 살 수 있어. 정화조·전기·가스 검사 증명을 같이 내' },
     { id: 'tax', name: '취득세와 보존등기', who: '건축주', time: '취득세는 60일 안', desc: '취득세를 내고 소유권 보존등기까지 해야 끝' }
   ];
-  return { type, reasons, needArchitect: true, architectNote: '신고든 허가든 새로 짓는 집의 설계는 건축사가 해야 해. 정부가 공고한 표준설계도서를 그대로 쓰는 경우는 예외', supervision, selfBuild, also, steps, law: '건축법 제11조·제14조·제23조·제25조' };
+  const path = { type, reasons, needArchitect: true, architectNote: '신고든 허가든 새로 짓는 집의 설계는 건축사가 해야 해. 정부가 공고한 표준설계도서를 그대로 쓰는 경우는 예외', supervision, selfBuild, also, steps, law: '건축법 제11조·제14조·제23조·제25조' };
+  return isComplex(project) ? usePermit(project, d, path) : path;
 }
 
 /* ---------- 규칙 판정 ---------- */
@@ -198,7 +202,7 @@ export function checkRules(project, d) {
   if (lift || A.gross > 331 || A.site > 662) add('luxury', G, '고급주택 취득세', 'info', lift ? `엘리베이터 ${LIFT.kg}kg` : `연면적 ${n(A.gross)}㎡, 대지 ${n(A.site)}㎡`, '시가표준액 9억원 이하면 해당 없음', '시가표준액이 9억원을 넘는 집은 연면적 331㎡ 초과, 대지 662㎡ 초과, 200kg 넘는 엘리베이터 중 하나만 걸려도 고급주택이라 취득세가 크게 올라.', lift ? `정격하중 ${LIFT.tax}kg 이하 제품으로 견적을 받아. 계약서에 하중을 적어 둬.` : '시가표준액이 얼마일지 시·군 세무과에 물어봐.', '지방세법 시행령 제28조');
   add('insul', G, '단열 지역', 'info', s.climate, '지역별 기준', '추운 지역일수록 단열재가 두꺼워야 해. 강원 대부분과 경기 북부는 중부1, 서울·경기 남부·충청은 대체로 중부2야.', '구조·단열 화면에서 벽·지붕·창 값을 확인해. 2026년 7월 8일 시행 고시의 별표 값으로 계산해.', '녹색건축물법, 건축물의 에너지절약설계기준 별표 1');
   add('insurance', G, '산재·고용보험', 'info', n(A.gross) + '㎡', '산재는 작은 공사도 대상', '사람을 한 명이라도 쓰면 다칠 수 있어. 2018년 7월부터 건축주가 직접 하는 작은 공사도 산재보험 대상이야.' + (A.gross > 100 ? ' 100㎡를 넘어서 고용보험도 들어야 해.' : ' 등록업체가 아닌 건축주가 직접 짓는 100㎡ 이하 집은 고용보험이 빠져. 산재보험은 그대로 들어야 해.'), '공사 시작 14일 안에 근로복지공단에 성립신고해. 빠뜨리고 사고 나면 보험금 일부를 물어내.', '산재보험법 시행령 제2조, 고용보험법 시행령 제2조');
-  return out;
+  return isComplex(project) ? useRules(project, d, out, pp) : out;
 }
 
 /** 이 벽에 붙은 방 이름 */

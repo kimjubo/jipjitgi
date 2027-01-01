@@ -1,5 +1,6 @@
 // 대지와 집 사이 거리 계산. 순수 함수, 단위 mm. x=동, y=남(화면 아래). rules.js와 땅 화면이 같이 쓴다.
 import { polyArea, bboxOf, wallThickness } from '../core/model.js';
+import { useId } from '../data/uses.js';
 
 const rad = a => a * Math.PI / 180;
 /** 진북 방향 단위벡터. north=화면 위쪽에서 시계방향으로 잰 각도 */
@@ -56,9 +57,11 @@ export const houseInside = (project, d, pos, part = 'eaves') => houseRects(proje
 
 /** 정북 일조에 필요한 거리(mm). 2026-11-12 시행 기준: 10m 이하 1.5m, 10m 초과 17m 이하 5m, 그 위는 높이의 절반 */
 export const sunNeed = h => h <= 10000 ? 1500 : h <= 17000 ? 5000 : h / 2;
-/** 지붕 곳곳에서 정북으로 선을 쏴 여유가 가장 적은 곳을 찾는다. 북쪽이 도로면 도로 건너편 경계까지 잰다 */
+/** 북쪽에 도로가 있을 때 더 쳐주는 도로 폭 몫. 공동주택(빌라)은 도로 중심선까지만(건축법 시행령 제86조제6항) */
+export const roadShare = project => /villa$/.test(useId(project)) ? .5 : 1;
+/** 지붕 곳곳에서 정북으로 선을 쏴 여유가 가장 적은 곳을 찾는다. 북쪽이 도로면 도로 건너편 경계까지 잰다(공동주택은 도로 가운데까지) */
 export function sunCheck(project, d, pos = project.house.pos) {
-  const P = project.site.poly, n = northVec(project.site.north || 0), half = wallThickness(project.house.system, true, project.site.climate) / 2;
+  const P = project.site.poly, n = northVec(project.site.north || 0), half = wallThickness(project.house.system, true, project.site.climate) / 2, share = roadShare(project);
   let worst = null;
   for (const roof of d.roofs) for (const r0 of roof.cover) {
     const r = roof.overhang ? r0 : growRect(r0, half), nx = Math.max(2, Math.ceil(r.w / 1000)), ny = Math.max(2, Math.ceil(r.h / 500));
@@ -69,7 +72,7 @@ export function sunCheck(project, d, pos = project.house.pos) {
         const b = P[(k + 1) % P.length], ex = b[0] - a[0], ey = b[1] - a[1], den = n[0] * ey - n[1] * ex; if (Math.abs(den) < 1e-9) return;
         const t = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den, u = ((a[0] - p[0]) * n[1] - (a[1] - p[1]) * n[0]) / den;
         if (u < -1e-9 || u > 1 + 1e-9 || t < -1e-6) return;
-        const road = project.site.roads.find(o => o.edge === k), len = Math.hypot(ex, ey), extra = road ? road.width / Math.max(.2, Math.abs(den) / len) : 0;
+        const road = project.site.roads.find(o => o.edge === k), len = Math.hypot(ex, ey), extra = road ? share * road.width / Math.max(.2, Math.abs(den) / len) : 0;
         if (t + extra < dist) { dist = t + extra; edge = k; }
       });
       if (edge < 0) continue;

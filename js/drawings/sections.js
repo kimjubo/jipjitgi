@@ -3,6 +3,7 @@
 // 그리는 순서: 뒤에 보이는 외관 → 집 안을 흰색으로 지움 → 뒤쪽 문·계단 → 잘린 면(기초·벽·바닥·지붕).
 import { ROOM_TYPES, roofInsul } from '../core/model.js';
 import { LW, AREA, C, sheet, line, rect, poly, text, dimH, dimV, dimChain, scaleBar, hatch, viewTitle, pickScale, sectionCuts, table } from './frame.js';
+import { bld, coldRoom, POST, BEAM } from './units.js';
 import { layers, floorStack, stackT, sysOf, isFrame, nf, nt } from './details/common.js';
 import { facade, heightMarks, ground, axisBubbles, openingFace, entrySteps, breaks, towerTop, extent, VIEWS, ROOF_FIN, FASCIA } from './elevations.js';
 import { stairProfile, stairSheet } from './section/stairs.js';
@@ -97,12 +98,13 @@ export function drawSection(project, d, cut, T, B = build(project, d)) {
         if (l.h) o += hatch(flat ? { x: Math.min(X(u), X(v)), y: Y(top(u)), w: Math.abs(v - u) * k, h: (top(u) - z0) * k } : { x: Math.min(X(u), X(v)), y: Y(Math.min(top(u), top(v))), w: l.t * k, h: Math.max(0, Math.min(top(u), top(v)) - z0) * k }, l.h, { gap: l.h === 'insul' ? Math.max(1, l.t * k * 0.8) : l.h === 'concrete' ? 2 : l.h === 'wood' ? 0.8 : 0.9, w: 0.07, color: '#555' }); if (l.t >= 9) o += poly(pg, { w: l.struct ? LW.thin : LW.hair }); } u = v; }
     return o + line(...solid[0], ...solid[1], { w: LW.cut }) + line(...solid[3], ...solid[2], { w: LW.cut }) + (capT ? line(...solid[1], ...solid[2], { w: LW.cut }) : '') + (capB ? line(...solid[0], ...solid[3], { w: LW.cut }) : ''); };
   const Lin = layers(B.sys, false);
+  const U = bld(project, d), walls0 = floors[0].walls;
   floors.forEach(({ f, walls }, i) => walls.forEach(w => {
-    const sg = !w.ext ? 1 : w.rooms[0] ? -1 : 1, L = w.ext ? B.L : Lin, z0 = i ? f.z0 - (w.ext ? 0 : stackT(B.st1)) : B.ST; // sg: 바깥→안 방향
+    const sg = !w.ext ? 1 : w.rooms[0] ? -1 : 1, L = w.ext ? B.L : Lin, z0 = i ? f.z0 - (w.ext ? U.on && i === 1 && !walls0.some(q => Math.abs(q.at - w.at) < 1) ? stackT(B.st1) + B.joist : 0 : stackT(B.st1)) : B.ST; // sg: 바깥→안 방향
     const parapet = w.ext && d.roofs.find(r => r.level === i && r.type === '평지붕' && hitEdge(r, w, axis, c)), lim = w.ext ? 1e9 : i === last && !d.roofs.some(r => r.level === i && r.type === '평지붕') ? f.z0 + f.ceiling + 90 : i < last ? f.z1 - stackT(B.st1) - B.joist : f.z1 - 340;
     const top = u => Math.min(lim, w.ext ? (parapet ? f.z1 + 600 : pitchedTop(i) ? roofUnder(main, u) : f.z1) : under(f, i, u)), wt = () => 0;
     const o = w.openings.find(o => Math.abs((axis === 'x' ? o.x : o.y) - c) < o.w / 2);
-    const ct = !w.ext || i === last || !!parapet, cb = !w.ext || i === 0; // 층이 이어지는 외벽은 사이에 굵은 선을 긋지 않는다
+    const ct = !w.ext || i === last || !!parapet, cb = !w.ext || i === 0 || (U.on && i === 1 && !walls0.some(q => Math.abs(q.at - w.at) < 1)); // 층이 이어지는 외벽은 사이에 굵은 선을 긋지 않는다
     if (!o) { s += wallSeg(w, L, sg, z0, top, ct, cb); }
     else { const a = f.z0 + (o.sill || 0), h = Math.min(a + o.h, top(w.at) - 40), x0 = X(w.at - w.thick / 2), W = w.thick * k;
       s += rect(x0, Y(h), W, (h - z0) * k, { fill: '#fff', stroke: 'none' });
@@ -125,12 +127,17 @@ export function drawSection(project, d, cut, T, B = build(project, d)) {
     if (!z) return; const u = w.at + sg * (B.S.x0 - B.L[0].x0 - w.thick / 2), e = w.at + sg * (w.thick / 2 + 12), q = { x: Math.min(X(u), X(e)) + 0.05, y: Y(z[0] + z[1]) + 0.18, w: Math.abs(e - u) * k - 0.1, h: z[1] * k - 0.36 };
     s += rect(q.x, q.y, q.w, q.h, { fill: '#fff', stroke: 'none' }) + hatch(q, 'concrete', { gap: 2, w: 0.07, color: '#555' }); }));
 
+  if (U.on && last > 0) spans(U.piloti.rects, axis, c).forEach(([a, b]) => { // 필로티 천장: 슬래브 밑 바깥 단열 + 마감, 기둥 줄마다 보
+    const zb = d.floors[1].z0 - stackT(B.st1) - B.joist, edge = v => walls0.some(w => Math.abs(w.at - v) < 1) ? B.T / 2 : 0, p = a + edge(a), q = b - edge(b), us = [...new Set(U.posts.map(t => axis === 'x' ? t[1] : t[0]))].filter(u => u > a - 300 && u < b + 300); s += box(p, zb - 150, q - p, 150, { h: 'insul', gap: 1.4 }) + box(p, zb - 165, q - p, 15, { fill: '#ddd' });
+    us.forEach(u => { const m = Math.max(a + 200, Math.min(b - 200, u)); s += box(m - 200, zb - BEAM + B.joist, 400, BEAM - B.joist, { h: 'concrete', gap: 2, w: LW.cut }); }); if ((q - p) * k > 24) { s += text(X((p + q) / 2), Y(zb / 2), '필로티 주차장', { size: 2.8, bold: true, bg: true }) + dimV(Y(zb - 165), Y(0), X(p + (q - p) * .82), nf(zb - 165)); }
+    U.posts.filter(t => Math.abs((axis === 'x' ? t[0] : t[1]) - c) < POST / 2).forEach(t => { const m = axis === 'x' ? t[1] : t[0]; if (m > a - 300 && m < b + 300) s += box(m - POST / 2, -B.depth, POST, zb - BEAM + B.joist + B.depth, { h: 'concrete', gap: 2, w: LW.cut }); }); });
+
   const shafts = liftShafts(d).filter(q => axis === 'x' ? c > q.x && c < q.x + q.w : c > q.y && c < q.y + q.h);
   /* 6. 바닥 난방층·천장(방마다 벽 안쪽에서 안쪽까지) */
   floors.forEach(({ f, sp, walls }, i) => f.rooms.filter(r => axis === 'x' ? c > r.x && c < r.x + r.w : c > r.y && c < r.y + r.h).forEach(r => {
     const a = axis === 'x' ? r.y : r.x, b = a + (axis === 'x' ? r.h : r.w), wt = v => { const w = walls.find(w => Math.abs(w.at - v) < 1); return w ? w.thick / 2 : 0; }, p = a + wt(a), q = b - wt(b), t = ROOM_TYPES[r.type] || {}; if (r.type === 'lift') return;
     if (!(i && hole(r))) { let z = f.z0; for (const l of i ? B.st1 : B.st0) { s += box(p, z - l.t, q - p, l.t, { h: l.h === 'gravel' ? null : l.h, gap: l.h === 'insul' ? 1.4 : 0.7, w: LW.hair, fill: l.h === 'gravel' ? '#eee' : '#fff' });
-      if (l.pipe && r.type !== 'stairs') for (let u = p + 120; u < q - 40; u += 200) s += `<circle cx="${X(u).toFixed(2)}" cy="${Y(z - l.t + 15).toFixed(2)}" r="0.2" fill="#c0392b"/>`; z -= l.t; }
+      if (l.pipe && r.type !== 'stairs' && !coldRoom(project, d, r.id)) for (let u = p + 120; u < q - 40; u += 200) s += `<circle cx="${X(u).toFixed(2)}" cy="${Y(z - l.t + 15).toFixed(2)}" r="0.2" fill="#c0392b"/>`; z -= l.t; }
       s += line(X(p), Y(f.z0), X(q), Y(f.z0), { w: LW.main }); }
     minus([[p, q]], i < last ? noFloor(floors[i + 1].f) : []).forEach(([p, q]) => { const cz = Math.min(f.z0 + f.ceiling, Math.min(under(f, i, p), under(f, i, q)) - (pitchedTop(i) && B.frame ? 75 : 25)); s += box(p, cz, q - p, 19, { w: LW.thin, fill: '#ddd' });
       if (pitchedTop(i) && main.type !== '외쪽' && B.frame) s += box(p, cz + 19, q - p, 38, { w: LW.hair }); });
@@ -192,6 +199,8 @@ export function sheets(project, d) {
     '빨간 점은 온수 난방관 @200. 욕실·다용도실 바닥은 방수층을 넣고 20~50 낮춰 시공.',
     ...(d.floors[0].z0 < 450 && B.frame ? ['목조 바닥(나무 장선)으로 1층을 띄우면 지면에서 450 이상 필요. 이 집은 콘크리트 기초판이라 방습 필름으로 대신함(피난·방화규칙 제18조, 2026-12-30 확인. 관할 확인).'] : []),
     ...(d.floors.length > 1 ? ['계단 통로 높이는 2,100 이상, 높이 1m 넘는 계단은 양옆 난간(피난·방화규칙 제15조, 2026-12-30 확인).'] : []),
+    ...(bld(project, d).on ? ['가게와 공용 계단·복도에는 난방관을 안 깐다. 세대 위아래 바닥은 슬래브 210 이상+완충재로 층간소음 기준을 맞춘다(D-112).'] : []),
+    ...(bld(project, d).posts.length ? ['필로티 위 바닥은 바깥공기에 닿는 바닥이라 슬래브 밑을 단열한다. 기둥·보 크기는 구조계산으로 정한다.'] : []),
     ...(d.roofs.some(r => r.type === '평지붕') ? ['사람이 드나드는 옥상·테라스 난간은 바닥에서 1.2m 이상(건축법 시행령 제40조).'] : [])
   ];
   ['A', 'B'].forEach((key, i) => {

@@ -1,4 +1,5 @@
 // "이 땅에 얼마나 지을 수 있나" 칸. 계산은 capacity.js, 여기는 숫자·막대·그림만
+import { boxOf } from '../core/units.js';
 import { h, btn, field, note, fmt } from '../core/ui.js';
 import { ZONES, checkRules, permitPath } from '../engine/rules.js';
 import { northVec } from '../engine/sitegeo.js';
@@ -16,12 +17,15 @@ export function createCapacity({ store, askOrd }) {
   const el = h('section.cap', { 'aria-label': '지을 수 있는 크기' }, h('h2', '이 땅에 얼마나 지을 수 있나'), lead, stats, warns, body, foot);
   const pair = (k, v, s) => h('div', h('dt', k), h('dd', v), s && h('dd.sub', s));
 
+  const widePair = (...a) => { const e = pair(...a); e.className = 'wide'; return e; };
+
   function draw() {
-    const p = store.project, d = store.derived, o = store.ext('capacity', INIT), s = p.site, z = ZONES[s.zone]; cap = capacity(p, o);
+    const p = store.project, d = store.derived, o = store.ext('capacity', INIT), s = p.site, z = ZONES[s.zone]; cap = capacity(p, { ...o, d });
     const some = cap.gross >= 10, rs = checkRules(p, d), L = cap.limits, green = rs.find(r => r.id === 'green');
     lead.textContent = reason(cap); body.hidden = !some;
     stats.replaceChildren(pair('1층 최대 바닥', m2(cap.floor1), fmt.py(cap.floor1)), pair('최대 연면적(모든 층 합)', m2(cap.gross), fmt.py(cap.gross)),
-      pair('가능한 층수', cap.legal ? `${cap.legal}층까지` : '조례 확인', some ? `${cap.floors}층이면 ${cap.why === 'far' ? '연면적 한도를 다 써' : '가장 넓게 지어'}` : null), pair('집 놓을 수 있는 자리', m2(cap.levels[0].area), `땅 ${m2(cap.net)} 중`));
+      pair('가능한 층수', cap.legal ? `${cap.legal}층까지` : '조례 확인', some ? `${cap.floors}층이면 ${cap.why === 'far' ? '연면적 한도를 다 써' : '가장 넓게 지어'}` : null), pair('집 놓을 수 있는 자리', m2(cap.levels[0].area), `땅 ${m2(cap.net)} 중`),
+      ...(cap.use && some ? [widePair(`${cap.use.name}이면`, `${cap.use.floors}층, ${m2(cap.use.gross)}까지`, cap.use.why)] : []));
     const miss = [!L.byOrd.bcr && '건폐율', !L.byOrd.far && '용적률'].filter(Boolean);
     warns.replaceChildren(...[z && z.house !== 'ok' && note('warn', `${s.zone}은 ${z.house === 'no' ? '집이 원칙적으로 안 되는 땅이야' : '집이 되는지부터 확인해야 해'}. 아래 숫자는 허용될 때 얘기야.`),
       miss.length && note('warn', h('p', `조례 ${miss.join('·')}을 안 넣어서 시행령 상한으로 계산했어. 시·군 조례가 더 낮으면 줄어.`), btn('조례값 넣기', askOrd, { icon: 'edit' }))].filter(Boolean));
@@ -36,8 +40,8 @@ export function createCapacity({ store, askOrd }) {
     const p = store.project, k = n ? Math.min(n, cap.top) : cap.floors; cur = pick(cap, k, want);
     nIn.max = cap.top; nIn.value = cur.n; nOut.textContent = cur.n + '층'; gIn.max = Math.max(10, Math.floor(cur.max)); gIn.value = Math.floor(cur.gross); gOut.textContent = m2(cur.gross); nIn.setAttribute('aria-valuetext', cur.n + '층'); gIn.setAttribute('aria-valuetext', m2(cur.gross));
     const pp = permitPath(p, { areas: { gross: cur.gross, floors: cur.n } }), full = cur.plates[0], now = store.derived.areas.gross;
-    res.replaceChildren(pair('1층 바닥', m2(full), `건폐율 ${fmt.n(cur.bcr, 1)} / ${cap.limits.bcr}%`), pair('용적률', fmt.n(cur.far, 1) + '%', `한도 ${cap.limits.far}%`), pair('높이', m(cur.top), '난간벽 0.6m 포함'), pair('주차', cur.cars ? cur.cars + '대' : '의무 없음', cur.cars ? `칸만 ${fmt.n(cur.carArea, 1)}㎡` : null),
-      pair('절차', pp.type, pp.selfBuild.ok ? '직접 시공 가능' : '건설사에 맡겨야 해'), pair('지금 그린 집', m2(now), now > cur.gross + .05 ? `${m2(now - cur.gross)} 넘어` : `${m2(cur.gross - now)} 여유`));
+    res.replaceChildren(pair('1층 바닥', m2(full), `건폐율 ${fmt.n(cur.bcr, 1)} / ${cap.limits.bcr}%`), pair('용적률', fmt.n(cur.far, 1) + '%', `한도 ${cap.limits.far}%`), pair('높이', m(cur.top), '난간벽 0.6m 포함'), pair('주차', cur.cars ? cur.cars + '대' : '의무 없음', cur.cars ? `칸만 ${fmt.n(cur.carArea, 1)}㎡${cap.use ? '. 지금 건물 비율로 어림' : ''}` : null),
+      pair('절차', pp.type, pp.selfBuild.ok ? '직접 시공 가능' : '건설사에 맡겨야 해'), pair(cap.use ? '지금 그린 건물' : '지금 그린 집', m2(now), now > cur.gross + .05 ? `${m2(now - cur.gross)} 넘어` : `${m2(cur.gross - now)} 여유`));
     const small = cur.plates.map((a, i) => a < full - .05 ? `${i + 1}층 ${m2(a)}` : null).filter(Boolean);
     cutCap.textContent = cap.solar ? (small.length ? `북쪽 햇빛 거리 때문에 위층이 깎여: ${small.join(', ')}.` : '남북으로 자른 모양. 점선 밖으로는 못 지어. 이 크기는 안 깎여.') : `남북으로 자른 모양. ${p.site.zone}은 북쪽 햇빛 사선이 없어.`;
     planCap.textContent = `위에서 본 모양. 초록이 집을 놓을 수 있는 자리${cap.levels[cur.n - 1].area < cap.levels[0].area - .05 ? `, 진한 초록은 ${cur.n}층까지 올릴 수 있는 자리` : ''}야.`;
@@ -66,7 +70,7 @@ export function createCapacity({ store, askOrd }) {
     const at = ([x, y]) => f1(ox + (x - x0) * k) + ' ' + f1(oy + (y - y0) * k), path = l => 'M' + l.map(at).join('L') + 'Z', fill = (r, c) => `<path d="${quads(cap, r).map(path).join('')}" fill="${c}" stroke="${c}" stroke-width=".8"/>`, topL = cap.levels[cur.n - 1], pos = p.house.pos, n = northVec(p.site.north || 0), c = [W - 24, 30];
     let o = `<path d="${path(P)}" fill="#fff"/>` + fill(cap.levels[0], '#cfe5db') + (topL.area < cap.levels[0].area - .05 ? fill(topL, '#8fc3b0') : '') + `<path d="${path(P)}" fill="none" stroke="#111" stroke-width="2"/>`;
     o += `<path d="${store.derived.footprintLoops.map(l => path(l.map(([x, y]) => [x + pos.x, y + pos.y]))).join('')}" fill="none" stroke="#111" stroke-dasharray="4 3"/>`;
-    const b = store.derived.footprint[0]; if (b) { const q = store.derived.floors[0].bbox, [x, y] = at([q.x + q.w / 2 + pos.x, q.y + q.h / 2 + pos.y]).split(' ').map(Number); if (q.w * k > 56) o += txt(x, y + 4, '지금 집'); }
+    const b = store.derived.footprint[0]; if (b) { const q = boxOf(store.derived), [x, y] = at([q.x + q.w / 2 + pos.x, q.y + q.h / 2 + pos.y]).split(' ').map(Number); if (q.w * k > 56) o += txt(x, y + 4, cap.use ? '지금 건물' : '지금 집'); }
     o += `<path d="M${f1(c[0] - n[0] * 10)} ${f1(c[1] - n[1] * 10)}L${f1(c[0] + n[0] * 12)} ${f1(c[1] + n[1] * 12)}" stroke="#111" stroke-width="2"/><circle cx="${f1(c[0] + n[0] * 12)}" cy="${f1(c[1] + n[1] * 12)}" r="3.5"/>` + txt(c[0] - n[0] * 20, c[1] - n[1] * 20 + 4, '북');
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="집을 놓을 수 있는 자리 ${m2(cap.levels[0].area)}" font-size="13" fill="#111">${o}</svg>`;
   }

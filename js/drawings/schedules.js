@@ -3,6 +3,9 @@ import * as F from './frame.js';
 import { ROOM_TYPES } from '../core/model.js';
 import { layers, wallU, sysOf, view, nf, climateOf, WIN_U, DOOR_U, REF, title } from './details/common.js';
 import { skin } from './elevations.js';
+import { bld } from './units.js';
+import { isComplex } from '../data/uses.js';
+import { partyU } from './details/party.js';
 const { LW, AREA } = F;
 const PRE = { window: 'W', door: 'D', open: 'OP' };
 
@@ -37,6 +40,8 @@ function spec(t, p) {
     const hw = isSlide(t.style) ? '크리센트 잠금, 스토퍼, 방충망, 물구멍 덮개' : isTilt(t.style) ? '턴앤틸트 핸들(다점 잠금), 방충망' : isFix(t.style) ? '없음(안 열림)' : isProj(t.style) ? '핸들, 스테이 암, 안쪽 방충망' : '핸들, 경첩, 방충망';
     return { body: `PVC 또는 단열 알루미늄 창틀 + ${glass}${low ? '. 낮은 유리는 강화나 접합' : ''}${wet ? '. 불투명 유리' : ''}`, u: `${WIN_U[cl].toFixed(1)} 이하`, hw: hw + (up ? '. 추락 방지 난간 1,200 이상 제안' : '') };
   }
+  if (t.style === '유리문') return { body: `${t.ext ? '단열 금속 틀 + 강화 복층유리(로이)' : '강화유리 12mm, 위아래 금속 띠'}${t.w >= 1500 ? '. 두 짝' : ''}. 눈높이에 부딪힘 막는 띠`, u: t.ext ? `${DOOR_U[cl].toFixed(1)} 이하` : '해당 없음', hw: '바닥 경첩(플로어힌지), 긴 손잡이, 아래 잠금, 끼임 방지. 문턱 없음' };
+  if (!t.ext && t.style === '현관문' && isComplex(p)) return { body: '방화문(60분급, 시험성적서 확인) + 금속 문틀, 문풍지', u: `${DOOR_U[cl].toFixed(1)} 안팎(확인)`, hw: '디지털 도어록, 도어클로저(저절로 닫힘), 경첩 4개, 외시경' };
   if (t.ext && (isFold(t.style) || isSlide(t.style) || /유리|테라스|발코니|시스템/.test(t.style))) return { body: `단열 알루미늄 또는 PVC 틀 + ${WIN_U[cl] > 1.6 ? '로이 복층' : '로이 삼중'} 강화유리`, u: `${Math.min(DOOR_U, WIN_U[cl]).toFixed(1)} 이하`, hw: '다점 잠금, 손잡이, 방충망, 낮은 문턱+배수 레일' };
   if (t.ext) return { body: '단열 도어(문틀 열교 차단), 문풍지 이중', u: `${DOOR_U[cl].toFixed(1)} 이하`, hw: '디지털 도어록, 도어클로저, 경첩 4개, 말굽(스토퍼), 문턱 후레싱' };
   const hw = isSlide(t.style) ? '상부 레일, 댐퍼, 오목 손잡이' : isFold(t.style) ? '접이 레일, 경첩, 손잡이' : '경첩 3개, 레버 손잡이, 말굽(스토퍼)';
@@ -55,6 +60,7 @@ function elev(t, x, y, k) { // (x,y)=왼쪽 위. 방 안에서 본 모습
   s += F.rect(x, y, W, H, { w: LW.cut, fill: '#fff' }) + F.rect(ix, iy, iw, ih, { w: LW.thin });
   const pane = (a, w) => F.rect(a, iy, w, ih, { w: LW.thin }) + F.rect(a + sash, iy + sash, w - 2 * sash, ih - 2 * sash, { w: LW.thin }) + F.line(a + sash + 1, iy + ih * 0.45, a + sash + 3.2, iy + ih * 0.45 - 2.2, { w: LW.hair }) + F.line(a + sash + 1, iy + ih * 0.45 + 1.4, a + sash + 4.4, iy + ih * 0.45 - 2, { w: LW.hair });
   const arrow = (cx, dir, L = 3) => { const cy = iy + ih * 0.62; return F.line(cx - dir * L, cy, cx + dir * L, cy, { w: LW.thin }) + F.poly([[cx + dir * L, cy], [cx + dir * (L - 1.4), cy - 0.8], [cx + dir * (L - 1.4), cy + 0.8]], { fill: '#000', w: LW.hair }); };
+  if (t.style === '유리문') { const two = t.w >= 1500, n = two ? 2 : 1, w = iw / n; for (let i = 0; i < n; i++) { const a = ix + w * i, hx = two ? (i ? a + 2 : a + w - 2) : a + w - 2.4; s += F.rect(a, iy, w, ih, { w: LW.main }) + F.line(a, iy + 100 * k, a + w, iy + 100 * k, { w: LW.thin }) + F.line(a, iy + ih - 150 * k, a + w, iy + ih - 150 * k, { w: LW.thin }) + F.line(hx, iy + ih * .35, hx, iy + ih * .7, { w: .6 }) + F.line(a + w * .3, iy + ih * .3, a + w * .3 + 3, iy + ih * .3 - 3, { w: LW.hair }); } return s + F.line(x - 2, y + H, x + W + 2, y + H, { w: LW.cut }); }
   const dash = pts => F.poly(pts, { close: false, w: LW.hair, dash: 'dash' });
   if (door && !/중문|유리|테라스|폴딩/.test(t.style)) {
     if (/양개/.test(t.style)) s += F.line(ix + iw / 2, iy, ix + iw / 2, iy + ih, { w: LW.main });
@@ -123,6 +129,8 @@ function finishOf(r, f, fin, frame) {
     utility: ['타일', '타일 100', `${fin.wall} 또는 수성 페인트 / 방수 석고보드`, '수성 페인트 / 방수 석고보드', '바닥 전체, 벽 300 이상', '바닥 배수구. 세탁기 자리 급배수'], boiler: ['타일', '타일 100', '수성 페인트 / 방수 석고보드', '수성 페인트 / 방수 석고보드', '바닥 전체, 벽 300 이상', '환기구와 연통은 제조사 기준. 가스는 자격자 시공'],
     entry: ['포세린 타일', '타일 또는 석재 100', `${fin.wall} / ${board}`, `천장지 / ${board}`, '바닥 1겹(권장)', '거실 바닥보다 50~100 낮게'], stairs: ['목재 디딤판 또는 같은 마루', '옆판', `${fin.wall} / ${board}`, `천장지 / ${board}`, '-', '난간, 손잡이, 발밑 조명'], lift: ['승강로(바닥 없음), 피트 방수', '-', '승강로 벽. 마감 없음', '-', '피트 바닥·벽 전체', '카 안 마감은 승강기 업체. 승강장 문틀 둘레 마감 맞춤'], kitchen: [fin.floor, 'MDF 60~80', `${fin.wall} / ${board}. 싱크 앞 타일 600`, `천장지 / ${board}`, '-', '싱크 하부장 안 배관은 점검되게'],
     storage: [fin.floor, 'MDF 60~80', `수성 페인트 / ${board}`, `수성 페인트 / ${board}`, '-', '벽에 붙는 짐 뒤 결로 주의. 50 띄움'], dress: [fin.floor, 'MDF 60~80', `${fin.wall} / ${board}`, `천장지 / ${board}`, '-', '환기구 또는 문 아래 틈. 바깥벽 쪽 옷장은 50 띄움'] };
+  const cold = ['포세린 타일(바탕 모르타르, 온수관 없음)', '타일 100', '수성 페인트 / 석고보드 또는 미장', '석고 텍스 또는 노출+도장', '-'];
+  Object.assign(T, { shop: [...cold, '입주 업종이 마감을 바꿀 수 있음. 어디까지 해 줄지 계약서에'], office: [...cold, '바닥 콘센트 자리 먼저 정함'], core: ['석재 또는 포세린(미끄럼 방지)', '석재 100', '불연 도장 / 미장', '불연 도장 / 미장', '-', '대피 길이라 불에 안 타는 재료만. 손잡이·논슬립'] });
   return T[r.type] || [fin.floor, 'MDF 60~80', `${fin.wall} / ${board}`, `천장지 / ${board}`, '-', r.type === 'master' || r.type === 'bed' || r.type === 'living' ? '커튼 박스 자리에 합판 보강' : '-'];
 }
 function finishSheets(p, d) {
@@ -144,11 +152,11 @@ function finishSheets(p, d) {
 
 /* ---------- 벽 종류표 ---------- */
 function wallSheet(p, d) {
-  const sys = sysOf(p), W = { ext: { L: 0, A: 0 }, dry: { L: 0, A: 0 }, wet: { L: 0, A: 0 } };
-  d.floors.forEach(f => f.walls.forEach(w => { const wet = w.rooms.some(id => { const r = f.rooms.find(q => q.id === id); return r && wetRoom(r); }), t = W[w.ext ? 'ext' : wet ? 'wet' : 'dry']; t.L += w.len / 1000; t.A += w.len * f.height / 1e6 - w.openings.reduce((s, o) => s + o.w * o.h / 1e6, 0); }));
+  const sys = sysOf(p), W = { ext: { L: 0, A: 0 }, dry: { L: 0, A: 0 }, wet: { L: 0, A: 0 }, party: { L: 0, A: 0 } }, of = bld(p, d).of;
+  d.floors.forEach(f => f.walls.forEach(w => { const wet = w.rooms.some(id => { const r = f.rooms.find(q => q.id === id); return r && wetRoom(r); }), t = W[w.ext ? 'ext' : of.size && of.get(w.rooms[0]) !== of.get(w.rooms[1]) ? 'party' : wet ? 'wet' : 'dry']; t.L += w.len / 1000; t.A += w.len * f.height / 1e6 - w.openings.reduce((s, o) => s + o.w * o.h / 1e6, 0); }));
   if (!W.ext.L) return [];
   const uE = wallU(sys, true, p.site.climate), uI = wallU(sys, false), n = 10; let b = F.text(AREA.x, AREA.y + 4, '벽 종류표', { size: 3.4, bold: true, anchor: 'start' });
-  const kinds = [['EW1', '바깥벽', uE, W.ext, true, `열관류율 ${uE.U.toFixed(3)} W/㎡K`], ['IW1', '안벽(마른 방끼리)', uI, W.dry, false, '양쪽 석고보드 이음매를 엇갈리게'], ['IW2', '안벽(욕실·다용도실 쪽)', uI, W.wet, false, '젖는 쪽은 시멘트보드 또는 방수 석고보드, 그 위 방수+타일']].filter(q => q[3].L > 0);
+  const kinds = [['EW1', '바깥벽', uE, W.ext, true, `열관류율 ${uE.U.toFixed(3)} W/㎡K`], ['IW1', '안벽(마른 방끼리)', uI, W.dry, false, '양쪽 석고보드 이음매를 엇갈리게'], ['IW2', '안벽(욕실·다용도실 쪽)', uI, W.wet, false, '젖는 쪽은 시멘트보드 또는 방수 석고보드, 그 위 방수+타일'], ...(W.party.L ? [['PW1', '세대 경계벽(집·가게·공용 사이)', partyU(p), W.party, false, '내화구조. 위층 바닥 밑까지 막는다. 상세 D-111']] : [])].filter(q => q[3].L > 0);
   let y = AREA.y + 9;
   kinds.forEach(([tag, name, u, q, ext, memo]) => {
     const L = u.rows, T = L.reduce((s, l) => s + l.t, 0), v = view(AREA.x + 3, y + 16, n), len = 720, x0 = L[0].x0; let s = '';

@@ -1,5 +1,6 @@
 // 상세 4: 욕실 방수·타일(D-106), 온돌 바닥(D-107)
 import * as F from '../frame.js';
+import { bld, coldRoom } from '../units.js';
 import { heatModel } from '../sys/pipe.js';
 import { joist, pitchOf } from '../sys/struct-calc.js';
 import { ROOM_TYPES } from '../../core/model.js';
@@ -39,7 +40,9 @@ export function bath(p, d) {
   return F.sheet({ id: 'D-106', no: 'D-106', title: '욕실 방수·타일 상세', scale: '1:5', project: p, body: s, notes: [`이 집 욕실: ${baths.map(b => `${b.f.name} ${b.r.name}`).join(', ')}. 다용도실·보일러실도 바닥 방수를 같이 한다.`, '방수 높이는 실무 대표값이다. 법에서 정한 숫자가 아니다.', '두꺼운 검은 선이 방수층이다. 벽에서 바닥, 문턱까지 한 번도 끊기지 않아야 한다.', '타일은 접착제를 뒤판 전체에 채운다. 두드려서 빈 소리가 나면 다시 붙인다.', '바닥 타일은 300 이하가 물매 잡기 쉽다.', '콘센트는 방적 덮개+누전차단기. 전기 공사는 등록 업체가 한다.', '세면대·손잡이 자리 벽 속에 합판 보강. 나이 들면 손잡이가 필요하다.', REF] });
 }
 
+const coldRoomIn = (p, d, r) => coldRoom(p, d, r.id);
 export function ondol(p, d) {
+  const B = bld(p, d); if (B.on && !B.sum.homes.length) return null; // 집이 없으면 온돌도 없다
   const sys = sysOf(p), fr = isFrame(sys), fin = p.house.finishes.floor, multi = d.floors.length > 1, n = 5; let s = '';
   const sec = (ground, y, ttl) => {
     const st = floorStack(sys, ground, fin, p.site.climate), v = view(AREA.x + 34, y, n), W = 760; let g = '';
@@ -56,7 +59,7 @@ export function ondol(p, d) {
   s += sec(true, AREA.y + 54, '1층 방바닥(기초 위)');
   if (multi) s += sec(false, AREA.y + 173, '위층 방바닥');
   // 배관 깔기 그림: 실제 가장 큰 방
-  const rooms = d.floors.flatMap(f => f.rooms.filter(r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs' && r.type !== 'lift')), big = rooms.reduce((a, r) => !a || r.area > a.area ? r : a, null);
+  const rooms = d.floors.flatMap(f => f.rooms.filter(r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs' && r.type !== 'lift' && !coldRoomIn(p, d, r))), big = rooms.reduce((a, r) => !a || r.area > a.area ? r : a, null);
   if (big) { const bx = multi ? 262 : AREA.x + 12, by = multi ? AREA.y + 12 : 160, mw = multi ? 70 : 104, mh = multi ? 78 : 86, k = Math.min(mw / big.w, mh / big.h), W = big.w * k, H = big.h * k, hl = (() => { try { return heatModel(p, d).flatMap(x => x.loops).filter(l => l.room === big || l.room.id === big.id); } catch { return []; } })(), len = hl.length ? hl.reduce((a, l) => a + l.len, 0) / 1000 : big.area / 0.2; let g = F.rect(bx, by, W, H, { w: LW.cut });
     // 왕복(가는 관과 오는 관이 나란히) 달팽이 배관
     const st = 200 * k, loop = off => { let a = bx + off, b = by + off, c = bx + W - off, e = by + H - off; const q = [[a, by + H + 5], [a, b]]; const D = st * 2; while (c - a > D && e - b > D) { q.push([c, b], [c, e], [a + D, e]); a += D; b += D; c -= D; e -= D; if (e - b < 0 || c - a < 0) break; q.push([a, b]); } return q; };

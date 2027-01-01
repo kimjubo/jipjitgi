@@ -1,6 +1,7 @@
 // 프로젝트 파일(JSON) 만들기·읽기·검사. DOM 없음(node 테스트 가능).
 // toFile(project, versions?) → 문자열   readFile(text) → {project, versions, fixes:[고친 내용], sumOk}   실패하면 FileError(.message=화면에 그대로 보여줄 말)
 // checkProject(raw) → {project, fixes}   usable(project) → 화면이 계산할 수 있는 상태인지
+import { USES } from '../data/uses.js';
 import { defaultProject, derive, polyArea, ROOM_TYPES, SYSTEMS } from './model.js';
 export const FILE_V = 2, MODEL_V = 1, MAX_BYTES = 20 * 1024 * 1024;
 export class FileError extends Error { constructor(message) { super(message); this.name = 'FileError'; } }
@@ -11,7 +12,7 @@ export function sum(s) { let a = 0x811c9dc5, b = 0x1234567; for (let i = 0; i < 
 export const usable = p => { try { if (!isObj(p) || !Array.isArray(p.house?.floors) || !p.house.floors.length) return false; const base = defaultProject(), d = derive(fill(base, clone(p))); return num(d.areas.gross) && num(d.areas.site); } catch { return false; } };
 const fill = (base, over) => { if (!isObj(base)) return over === undefined ? base : over; if (!isObj(over)) return base; const out = { ...over }; for (const k in base) out[k] = fill(base[k], over[k]); return out; };
 
-const ROOFS = ['박공', '외쪽', '모임', '평지붕'], KINDS = ['door', 'window', 'open'], ENUMS = { 'house.system': Object.keys(SYSTEMS), 'house.roof.type': ROOFS, 'house.roof.ridge': ['x', 'y'], 'house.roof.low': ['N', 'S', 'E', 'W'] };
+const ROOFS = ['박공', '외쪽', '모임', '평지붕'], KINDS = ['door', 'window', 'open'], ENUMS = { 'house.use': Object.keys(USES), 'house.system': Object.keys(SYSTEMS), 'house.roof.type': ROOFS, 'house.roof.ridge': ['x', 'y'], 'house.roof.low': ['N', 'S', 'E', 'W'] };
 const LABEL = { meta: '이름·주소', site: '땅', house: '집' };
 /** 기본 모델과 같은 모양인지 칸마다 확인하고, 틀린 칸만 기본값으로 바꾼다 */
 function conform(base, over, path, fixes) {

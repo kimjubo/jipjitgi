@@ -1,12 +1,14 @@
 // 엘리베이터 자동 자리: 전 층 같은 자리에 승강로를 놓고 문을 단다. 순수 함수(DOM 없음). 받은 project 는 고치지 않고 새 floors 를 돌려준다.
 import { derive, wallsOf, uid, bboxOf } from '../core/model.js';
+import { unitsOf } from '../core/units.js';
+import { isComplex } from '../data/uses.js';
 import { LIFT, isLift, liftShafts, liftOf } from '../engine/lift.js';
 import { lightGroups, checkRules } from '../engine/rules.js';
 import { reviewPlan, trueFace } from './advice.js';
 import { clone, overlap, slotOn, makeOpening, autoDoor, autoWindow, findRoom, newName, sideOf, OPENINGS } from './geom.js';
-const PASS = { hall: 0, living: 1, entry: 2.5, kitchen: 6 }, OPP = { N: 'S', S: 'N', E: 'W', W: 'E' }, preset = k => OPENINGS.find(o => o.key === k), near = (a, b) => Math.abs(a - b) < 60;
+const PASS = { core: -2, hall: 0, living: 1, entry: 2.5, kitchen: 6 }, coreOf = f => f.rooms.some(r => r.type === 'core'), passOf = (f, r) => coreOf(f) && r?.type !== 'core' ? undefined : PASS[r?.type], OPP = { N: 'S', S: 'N', E: 'W', W: 'E' }, preset = k => OPENINGS.find(o => o.key === k), near = (a, b) => Math.abs(a - b) < 60;
 /** 자리를 떼어 줄 수 있는 방: [감점, 남아야 하는 짧은 쪽] */
-const GIVE = { storage: [1, 900], hall: [2, 1200], living: [6, 2900], etc: [4, 2400], dress: [5, 1200], study: [7, 2700], kitchen: [9, 2900], master: [9, 3300], bed: [9, 2700] };
+const GIVE = { core: [1, 1300], shop: [5, 2700], office: [5, 2400], storage: [1, 900], hall: [2, 1200], living: [6, 2900], etc: [4, 2400], dress: [5, 1200], study: [7, 2700], kitchen: [9, 2900], master: [9, 3300], bed: [9, 2700] };
 const cOf = o => o.dir === 'h' ? o.x : o.y, lOf = o => o.dir === 'h' ? o.y : o.x, on = (o, w, c) => ({ ...o, dir: w.dir, x: w.dir === 'h' ? c : w.at, y: w.dir === 'h' ? w.at : c });
 const segOf = (walls, o) => walls.find(w => w.dir === o.dir && near(w.at, lOf(o)) && cOf(o) > w.a && cOf(o) < w.b), keyOf = i => i.id.replace(/-\d+$/, '') + '|' + i.title;
 const boxGap = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
@@ -40,7 +42,7 @@ function settle(f0, q, sys, floors, cut, up) {
 /** 문이 갈 수 있는 쪽: 쪽 → {w, rank}. 층마다 모아서 한쪽으로 맞춘다 */
 function sidesOf(f, id, sys) {
   const r = findRoom(f, id), out = {}; for (const o of f.openings) { const s = sideOf(r, o); if (s && o.kind !== 'window') out[s] = { rank: 0, has: true }; }
-  for (const w of wallsOf(f, sys)) { if (w.ext || !w.rooms.includes(id) || w.len < LIFT.door + 250) continue; const q = findRoom(f, w.rooms.find(v => v !== id)), rank = PASS[q?.type]; if (rank === undefined) continue; const s = w.dir === 'h' ? near(w.at, r.y) ? 'N' : 'S' : near(w.at, r.x) ? 'W' : 'E'; if (slotOn(w, 900, (w.a + w.b) / 2, f.openings) === null) continue; if (!out[s] || (!out[s].has && rank < out[s].rank)) out[s] = { w, rank, to: q.name }; }
+  for (const w of wallsOf(f, sys)) { if (w.ext || !w.rooms.includes(id) || w.len < LIFT.door + 250) continue; const q = findRoom(f, w.rooms.find(v => v !== id)), rank = passOf(f, q); if (rank === undefined) continue; const s = w.dir === 'h' ? near(w.at, r.y) ? 'N' : 'S' : near(w.at, r.x) ? 'W' : 'E'; if (slotOn(w, 900, (w.a + w.b) / 2, f.openings) === null) continue; if (!out[s] || (!out[s].has && rank < out[s].rank)) out[s] = { w, rank, to: q.name }; }
   return out;
 }
 /** 층마다 문 쪽 고르기: 모두 같은 쪽 → 마주 보는 두 쪽(문이 앞뒤로 달린 제품) → 없음 */
@@ -62,6 +64,7 @@ function build(p, q, cut, base) {
   out.forEach((s, i) => { const v = all[i][side.pick[i]]; if (!v.has) s.f.openings.push(makeOpening(preset('slide'), v.w, slotOn(v.w, 900, (v.w.a + v.w.b) / 2, s.f.openings))); });
   const floors = out.map(s => s.f); for (const f of floors) for (const r of f.rooms) { if (r.type === 'void' || f.openings.some(o => o.kind !== 'window' && sideOf(r, o))) continue; const o = autoDoor(f, r.id, sys); if (!o) return null; f.openings.push(o); if (f.rooms.some(v => isLift(v) && sideOf(v, o))) return null; } floors.forEach((f, i) => lighten(f, sys, i > 0));
   const np = { ...p, house: { ...p.house, floors } }, d = derive(np); if (d.warnings.some(w => !base.warn.has(w.msg) && !/대지/.test(w.msg)) || d.floors.some((f, i) => f.loops.length > base.loops[i])) return null;
+  if (base.units && unitKey(d) !== base.units) return null; // 집 사이 경계가 무너지면 안 된다
   const shaft = liftOf(d); if (!shaft?.full || Math.min(shaft.I.w, shaft.I.h) < LIFT.inner) return null;
   const law = checkRules(np, d).filter(r => r.status === 'fail' && r.id !== 'selfbuild' && !base.law.has(r.id)); if (law.length) { base.blocked.add(law[0].title); return null; }
   const fresh = reviewPlan(np, d).items.filter(i => i.level !== 'tip' && !base.seen.has(keyOf(i))); if (fresh.length) return null;
@@ -73,12 +76,14 @@ function spots(p, size) {
   const stairs = F[0].rooms.filter(r => r.type === 'stairs'), touch = (r, q) => boxGap(r, q) < 1 && Math.max(Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x), Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y)) >= LIFT.door + 250;
   for (const x of xs) for (const y of ys) {
     const q = { x, y, w, h }; let c = 0, ok = true, carve = 1;
-    for (const [i, f] of F.entries()) { const hit = f.rooms.filter(r => overlap(r, q)), ks = hit.map(r => cuts(r, q, i > 0)); if (hit.length > 2 || ks.some(k => !k.length)) { ok = false; break; } const by = f.rooms.filter(r => !hit.includes(r) && touch(r, q) && r.type in PASS).map(r => PASS[r.type]); ks.forEach((k, j) => { carve = Math.max(carve, k.length); c += k[0].cost; if (hit[j].type in PASS) by.push(PASS[hit[j].type]); }); if (!by.length) { ok = false; break; } c += Math.min(...by); }
+    for (const [i, f] of F.entries()) { const hit = f.rooms.filter(r => overlap(r, q)), ks = hit.map(r => cuts(r, q, i > 0)); if (hit.length > 2 || ks.some(k => !k.length)) { ok = false; break; } const by = f.rooms.filter(r => !hit.includes(r) && touch(r, q) && passOf(f, r) !== undefined).map(r => passOf(f, r)); ks.forEach((k, j) => { carve = Math.max(carve, k.length); c += k[0].cost; if (passOf(f, hit[j]) !== undefined) by.push(passOf(f, hit[j])); }); if (!by.length) { ok = false; break; } c += Math.min(...by); }
     if (!ok) continue; const all = bboxOf([bb, q]), grown = (all.w * all.h - bb.w * bb.h) / 1e6, out4 = [['N', bb.y - y], ['S', y + h - bb.y - bb.h], ['W', bb.x - x], ['E', x + w - bb.x - bb.w]].filter(v => v[1] > 0);
     const cost = c / F.length + (grown > 0 ? 3 + grown * .12 : 0) + (out4.some(v => trueFace(v[0], north) === 'S') ? 5 : 0) + (stairs.length ? Math.min(...stairs.map(s => boxGap(s, q))) / 1500 : 0); for (let k = 0; k < carve; k++) out.push({ q, k, cost: cost + k * .1 });
   } return out.sort((a, b) => a.cost - b.cost);
 }
-const baseOf = p => { const d = derive(p); return { d, warn: new Set(d.warnings.map(w => w.msg)), loops: d.floors.map(f => f.loops.length), law: new Set(checkRules(p, d).filter(r => r.status === 'fail').map(r => r.id)), seen: new Set(reviewPlan(p, d).items.map(keyOf)), blocked: new Set() }; };
+/** 집·가게 묶음이 그대로인지 보는 열쇠(떼어 낸 창고·승강로는 뺀다) */
+const unitKey = d => unitsOf(d).filter(u => u.kind !== 'common' && u.rooms.some(r => !['storage', 'lift'].includes(r.type))).map(u => u.name + u.beds + u.baths).join();
+const baseOf = p => { const d = derive(p); return { d, units: isComplex(p) ? unitKey(d) : '', warn: new Set(d.warnings.map(w => w.msg)), loops: d.floors.map(f => f.loops.length), law: new Set(checkRules(p, d).filter(r => r.status === 'fail').map(r => r.id)), seen: new Set(reviewPlan(p, d).items.map(keyOf)), blocked: new Set() }; };
 
 const over200 = (p, floors) => derive(p).areas.gross <= 200 && derive({ ...p, house: { ...p.house, floors } }).areas.gross > 200; // 건설산업기본법 제41조
 

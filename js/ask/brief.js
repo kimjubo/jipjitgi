@@ -3,6 +3,8 @@ import { ROOM_TYPES, SYSTEMS, PYEONG } from '../core/model.js';
 import { LAWS } from '../data/laws.js';
 import { fmt } from '../core/ui.js';
 import { norm } from '../data/glossary.js';
+import { isComplex, useOf } from '../data/uses.js';
+import { useFacts, legalUse, unitText, parkingFor } from '../engine/uses-rules.js';
 
 const load = async (path, name) => { try { return (await import(path))[name] || null; } catch (e) { console.warn(path, e); return null; } };
 let engines; const getEngines = () => engines ||= Promise.all([load('../engine/rules.js', 'checkRules'), load('../engine/rules.js', 'permitPath'), load('../engine/structure.js', 'checkStructure'), load('../engine/energy.js', 'checkEnergy'), load('../engine/schedule.js', 'computeSchedule')])
@@ -29,14 +31,20 @@ export function scrubber(project) {
 }
 
 const FACE = { N: '북', S: '남', E: '동', W: '서' };
+/** 건물 종류와 집·가게 수 한 줄 */
+function kindLine(p, d, f) {
+  const U = useOf(p), F = useFacts(p, d), P = parkingFor(p, d), pm = f.permit || {}, n = fmt.n;
+  return `건물 종류: ${U.name}(법 이름 ${legalUse(p, d)}). ${unitText(p, d)}. 집 넓이 합계 ${n(F.homeArea, 1)}㎡${F.nh ? `, 집이 있는 층 ${F.homeFloors}개` : ''}${F.shopArea ? `, 가게 몫 ${n(F.shopArea, 1)}㎡` : ''}. 필요한 주차 ${P.cars}대(조례 전). ${F.piloti > .5 ? '1층 필로티 주차장 있음. ' : ''}등기: ${U.sale}. 감리: ${pm.designated ? '허가권자 지정 대상' : '건축주 선정 또는 의무 아님'}. 소방서 동의: ${{ need: '대상', maybe: '확인 필요' }[pm.fire?.k] || '대상 아님'}`;
+}
 export function summary(project, d, f) {
-  const H = project.house, S = project.site, a = d.areas, n = fmt.n, today = fmt.iso(new Date());
+  const H = project.house, S = project.site, a = d.areas, n = fmt.n, today = fmt.iso(new Date()), cx = isComplex(project);
   const line = x => `- [${x.from}] ${x.title}: ${x.status === 'fail' ? '위반' : '주의'}. 지금 ${x.value} / 기준 ${x.limit}${x.fix ? ` / 고치는 법 ${x.fix}` : ''}`;
   const bad = f.checks.filter(c => c.status === 'fail'), warn = f.checks.filter(c => c.status === 'warn'), done = f.tasks.filter(t => t.status === 'done').length, left = nextTasks(f.tasks, 5);
   return [
     `오늘 ${today}`,
     `땅: ${n(a.site, 1)}㎡, ${S.zone}, 지목 ${S.landCategory}, ${S.eupmyeon ? '읍·면' : '동 지역'}, 닿은 도로 ${d.edges.filter(e => e.road).map(e => `${FACE[e.face]}쪽 폭 ${n(e.road.width / 1000, 1)}m`).join(', ') || '없음'}, 물 ${S.water}, 하수 ${S.sewer}, 단열지역 ${S.climate}, 경사 ${S.slopePct}%`,
-    `집: ${SYSTEMS[H.system]?.label || H.system}, ${a.floors}층, 연면적 ${n(a.gross, 1)}㎡(${n(a.gross / PYEONG, 1)}평), 건축면적 ${n(a.building, 1)}㎡, 건폐율 ${n(a.bcr, 1)}%, 용적률 ${n(a.far, 1)}%, 높이 ${n(a.height / 1000, 2)}m`,
+    cx ? kindLine(project, d, f) : '',
+    `${cx ? '건물' : '집'}: ${SYSTEMS[H.system]?.label || H.system}, ${a.floors}층, 연면적 ${n(a.gross, 1)}㎡(${n(a.gross / PYEONG, 1)}평), 건축면적 ${n(a.building, 1)}㎡, 건폐율 ${n(a.bcr, 1)}%, 용적률 ${n(a.far, 1)}%, 높이 ${n(a.height / 1000, 2)}m`,
     `지붕 ${H.roof.type} 물매 ${H.roof.pitch}, 처마 ${H.roof.overhang}mm. 기초 ${H.foundation.type} 두께 ${H.foundation.thick}mm 깊이 ${H.foundation.depth}mm. 난방 ${H.finishes.heating}`,
     ...d.floors.map((fl, i) => `${i + 1}층 방: ${fl.rooms.map(r => `${ROOM_TYPES[r.type]?.label || '방'} ${n(r.w / 1000, 2)}x${n(r.h / 1000, 2)}m`).join(', ')}. 천장 ${n(fl.ceiling / 1000, 2)}m`),
     f.permit ? `절차: ${f.permit.type}. 직접 시공 ${f.permit.selfBuild?.ok ? '가능' : '불가'}. 감리: ${f.permit.supervision}` : '',
@@ -45,7 +53,7 @@ export function summary(project, d, f) {
   ].filter(Boolean).join('\n');
 }
 
-const STOP = new Set(['건축', '공사', '주택', '단독주택', '건축주', '건물', '대지', '집']);
+const STOP = new Set(['건축', '공사', '주택', '단독주택', '별표', '1종', '2종', '건축주', '건물', '대지', '집']);
 /** 질문과 관계있는 조문(앱에 저장된 것) 최대 3개 */
 export function lawsFor(q, n = 3) {
   const k = norm(q);
@@ -66,7 +74,7 @@ const RULES = `너는 한국에서 처음 집을 짓는 건축주를 돕는 집�
 /** 첫 메시지 앞에 붙일 글 전체. 화면의 "보내는 내용 보기"도 이걸 그대로 보여 준다. */
 export function briefing(project, d, f, question = '') {
   const laws = lawsFor(question);
-  return `${RULES}\n\n[지금 설계 중인 집. 앱이 계산한 값이야]\n${summary(project, d, f)}${laws.length ? `\n\n[앱에 저장된 관련 법]\n${laws.map(lawText).join('\n\n')}` : ''}`;
+  return `${RULES}\n\n[지금 설계 중인 ${isComplex(project) ? '건물' : '집'}. 앱이 계산한 값이야]\n${summary(project, d, f)}${laws.length ? `\n\n[앱에 저장된 관련 법]\n${laws.map(lawText).join('\n\n')}` : ''}`;
 }
 
 /** 지금 상태에서 나올 만한 질문 */

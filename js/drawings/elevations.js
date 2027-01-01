@@ -4,6 +4,7 @@
 import { outlineLoops } from '../core/model.js';
 import { roofGeom, cutPoly } from './axon.js';
 import { liftShafts } from '../engine/lift.js';
+import { bld, signsOf, POST, BEAM } from './units.js';
 import { sysOf, isFrame } from './details/common.js';
 import { LW, AREA, C, sheet, line, rect, poly, circle, text, dimH, dimV, dimChain, level, scaleBar, hatch, hatchLines, viewTitle, pickScale, openingTags, axes } from './frame.js';
 
@@ -86,6 +87,7 @@ export function openingFace(x, y, w, h, o, k, mirror = false) {
   if (o.kind === 'door') {
     s += rect(x, y, w, h, { w: LW.main, fill: '#fff' }) + rect(x + f, y + f, w - 2 * f, h - f, { w: LW.thin, fill: '#f4f3f0' });
     if (/미서기|미닫이|슬라이|자동/.test(st)) return s + line(x + w / 2, y + f, x + w / 2, y + h, { w: LW.thin }) + rect(x + 2 * f, y + 2 * f, w / 2 - 3 * f, h - 4 * f, { w: LW.hair, fill: G }) + rect(x + w / 2 + f, y + 2 * f, w / 2 - 3 * f, h - 4 * f, { w: LW.hair, fill: G });
+    if (/유리문/.test(st)) { const n = o.w >= 1500 ? 2 : 1, g = Math.max(0.25, 22 * k); for (let i = 0; i < n; i++) { const a = x + f + (w - 2 * f) * i / n, q = (w - 2 * f) / n, hz = n === 2 ? (i ? a + 1.6 * g + Math.min(1, q * .1) : a + q - 1.6 * g - Math.min(1, q * .1)) : flip ? a + q * .12 : a + q * .88; s += rect(a, y + f, q, h - f, { w: LW.thin, fill: G }) + line(hz, y + h * .42, hz, y + h * .68, { w: LW.main }); } return s; }
     const hx = flip ? x + w - f : x + f, px = flip ? x + f : x + w - f;
     s += rect(x + w * 0.36, y + h * 0.16, w * 0.28, h * 0.3, { w: LW.hair, fill: G }) + line(px, y + f, hx, y + h / 2, dash) + line(px, y + h, hx, y + h / 2, dash);
     return s + circle(px + (flip ? 1 : -1) * w * 0.09, y + h * 0.54, Math.max(0.3, 30 * k), { w: LW.thin, fill: '#fff' });
@@ -154,6 +156,10 @@ export function facade(project, d, side, T, { clip = Infinity } = {}) {
     }
   });
   for (const r of d.roofs) r.type === '평지붕' ? flatRoof(r) : slopeRoof(r);
+  const U = bld(project, d); if (U.posts.length) { const z = d.floors[1].z0 - 350; // 필로티: 안쪽 그늘 → 보 → 기둥
+    for (const e of edgesFacing(d.floors[1].loops, side)) for (const [a, b] of split(e.a, e.b, d.floors[0].rects.flatMap(q => rectU(V, q)), m => hit(U.piloti.rects, ...V.xy(m, e.dep - 50)))) add(e.dep - 1, rect(X(a), Y(z + 350), (b - a) * k, (BEAM + 350) * k, { w: LW.main, fill: '#ededea' }), 2);
+    for (const c of U.posts) { const u = V.u(...c), dep = V.dep(...c) + POST / 2; add(dep, rect(X(u - POST / 2), Y(z), POST * k, z * k, { w: LW.main, fill: '#f6f6f3' }) + line(X(u - POST / 2 + 60), Y(z), X(u - POST / 2 + 60), Y(0), { w: LW.hair, color: '#8a8a8a' }), 3); } }
+  for (const q of signsOf(project, d)) { if (q.w.face !== side) continue; const u = q.w.dir === 'h' ? V.u(q.c, q.w.at) : V.u(q.w.at, q.c), dep = V.dep(q.w.x1, q.w.y1) + q.w.thick / 2 + 100; add(dep, rect(X(u - q.len / 2), Y(q.z + q.h), q.len * k, q.h * k, { w: LW.main, fill: '#fff' }) + text(X(u), Y(q.z + q.h / 2), q.text, { size: Math.min(q.h * k * .55, 4.5), bold: true, mid: true }), 4); }
   for (const b of entrySteps(project, d)) { const [p, q] = rectU(V, b), u0 = Math.min(p, q), u1 = Math.max(p, q); add(rectDep(V, b)[1], rect(X(u0), Y(b.z), (u1 - u0) * k, b.z * k, { w: LW.thin, fill: '#f3f3f1' }), 4); }
 
   function flatRoof(r) { // 평지붕·테라스: 난간벽(파라펫) + 두겁

@@ -4,8 +4,8 @@ import { lightGroups } from '../engine/rules.js';
 import { clone, snap, clamp } from './geom.js';
 
 /** 방 종류별: 얼마나 잘 늘어나나(0=그대로), 짧은 쪽 안치수 하한. 하한은 평면 점검(advice.js)과 같은 값 */
-const EASE = { stairs: 0, lift: 0, bath: .25, entry: .35, utility: .35, boiler: .2, hall: .3, dress: .6, storage: .6, kitchen: .8 };
-export const MIN_SHORT = { bed: 2400, master: 3000, study: 2400, living: 2700, bath: 1300, entry: 1200, hall: 900, kitchen: 1800, utility: 1200, dress: 1000, storage: 1000, stairs: 9e9, lift: 9e9 };
+const EASE = { stairs: 0, lift: 0, bath: .25, entry: .35, utility: .35, boiler: .2, hall: .3, dress: .6, storage: .6, kitchen: .8, core: .2 };
+export const MIN_SHORT = { bed: 2400, master: 3000, study: 2400, living: 2700, bath: 1300, entry: 1200, hall: 900, kitchen: 1800, utility: 1200, dress: 1000, storage: 1000, stairs: 9e9, lift: 9e9, core: 1300, shop: 2700, office: 2400 };
 /** 안치수 넓이 하한 ㎡ */
 const MIN_AREA = { bed: 7, master: 11, study: 6.5, bath: 2.4, entry: 1.8 };
 const uniq = a => [...new Set(a)].sort((p, q) => p - q);

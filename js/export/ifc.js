@@ -6,6 +6,8 @@ import { build } from '../drawings/sections.js';
 import { doorSwing } from '../drawings/plan-parts.js';
 import { stackT } from '../drawings/details/common.js';
 import { uValue } from '../engine/energy.js';
+import { bld as complexOf, POST, BEAM } from '../drawings/units.js';
+import { pilotiBeams } from '../drawings/sys/piloti.js';
 import { Step, S, I, E, N, T, ifcGuid } from './step.js';
 import { grow, wallBox, trimWall, regions, regionArea, floorHoles, roofFacets, wallTop, parapets, unionRects, innerRect } from './solid.js';
 
@@ -108,7 +110,7 @@ export function buildIFC(project, d, { now = new Date() } = {}) {
     useMat(L.length > 1 ? layerSet(nm, L) : mat(L[0][0]), id); pset(id, 'Pset_SlabCommon', { IsExternal: kind !== 'FLOOR' }); qto(key, id, 'Qto_SlabBaseQuantities', { Width: ['L', z1 - z0], GrossArea: ['A', A], NetArea: ['A', A], GrossVolume: ['V', A * (z1 - z0) / 1000] }); return id; };
 
   /* ---------- 층 ---------- */
-  const storeys = [];
+  const storeys = [], U0 = complexOf(project, d), spaceId = new Map();
   d.floors.forEach((fl, i) => {
     const pl = place(bldPl, [0, 0, fl.z0]), st = f.add('IFCBUILDINGSTOREY', gid('storey|' + fl.id), null, S(fl.name), null, null, pl, null, S(fl.name), E('ELEMENT'), fl.z0), kids = [], up = d.floors[i + 1], roofs = d.roofs.filter(r => r.level === i); storeys.push(st); stats.storeys++;
     qto('storey' + fl.id, st, 'Qto_BuildingStoreyBaseQuantities', { GrossHeight: ['L', fl.height], NetHeight: ['L', fl.ceiling] }); qto('storeyarea' + fl.id, st, '집짓기_면적', { 중심선면적: ['A', fl.area] });
@@ -134,6 +136,7 @@ export function buildIFC(project, d, { now = new Date() } = {}) {
     const list = kids.filter(Boolean); if (list.length) f.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', gid('in|' + fl.id), null, null, null, list, st);
   });
   agg('building', bld, storeys);
+  if (U0.on) { stats.zones = 0; for (const u of U0.units) { const list = u.rooms.map(r => spaceId.get(r.id)).filter(Boolean); if (!list.length) continue; const kind = { home: '세대', shop: '가게·사무실', common: '공용' }[u.kind], z = f.add('IFCZONE', gid('zone|' + u.id), null, S(u.name), S(kind), S(kind), S(u.name)); stats.zones++; f.add('IFCRELASSIGNSTOGROUP', gid('zoneof|' + u.id), null, null, null, list, null, z); pset(z, '집짓기_세대', { 종류: kind, 층: u.floors.map(i => d.floors[i].name).join(', '), 중심선면적: T('IFCAREAMEASURE', N(u.area)) }); } }
 
   function foundation(fl, pl, kids, boxes) {
     const ts = EL.slice(0, EL.findIndex(l => l[0] === B.S.name)).reduce((s, l) => s + l[1], 0), off = B.sys === '조적' ? thickE / 2 : thickE / 2 - ts, rects = unionRects(grow(fl.rects, off)), top = B.ST - fl.z0, low = -B.depth - fl.z0, bot = top - B.slabT, F = H.foundation;
@@ -145,6 +148,13 @@ export function buildIFC(project, d, { now = new Date() } = {}) {
       else { const e = 450 - off, core = unionRects(fl.rects, ext.map(w => wallBox(w, w.a - e, w.b + e, 2 * e))); items.push(...prism(regions(rects, core), low, bot)); }
       const id = f.add('IFCFOOTING', gid('footing'), null, S(B.strip ? '줄기초' : '기초 둘레 벽(동결선)'), null, null, pl, shape(paint(items, 'conc')), null, E('STRIP_FOOTING')); useMat(mat('철근콘크리트'), id); kids.push(id);
     }
+    if (U0.on && U0.posts.length) pilotiOf(fl, pl, kids, low, top);
+  }
+  /** 필로티 기둥·독립기초·보(여러 집·가게 건물) */
+  function pilotiOf(fl, pl, kids, low, top) {
+    const zt = d.floors[1].z0 - fl.z0 - 350, e = POST / 2, rc = mat('철근콘크리트'); stats.columns = 0; stats.beams = 0;
+    U0.posts.forEach(([x, y], n) => { const at = place(pl, [x, -y, low]), h = zt - BEAM - low, id = f.add('IFCCOLUMN', gid('column|' + n), null, S(`필로티 기둥 ${n + 1}`), null, S(`${POST}×${POST}`), at, shape(paint([box(-e, e, -e, e, 0, h)], 'conc')), null, E('COLUMN')); useMat(rc, id); pset(id, 'Pset_ColumnCommon', { IsExternal: true, LoadBearing: true }); qto('column' + n, id, 'Qto_ColumnBaseQuantities', { Length: ['L', h], CrossSectionArea: ['A', POST * POST / M2], GrossVolume: ['V', POST * POST * h / 1e9] }); kids.push(id); stats.columns++; });
+    pilotiBeams(U0).forEach((b, n) => { const L = b.b - b.a, h = b.dir === 'h', id = f.add('IFCBEAM', gid('beam|' + n), null, S(`필로티 보 ${n + 1}`), null, S(`400×${BEAM}`), place(pl, h ? [b.a, -b.at, zt - BEAM] : [b.at, -b.a, zt - BEAM], h ? null : [0, -1]), shape(paint([box(0, L, -200, 200, 0, BEAM)], 'conc')), null, E('BEAM')); useMat(rc, id); pset(id, 'Pset_BeamCommon', { LoadBearing: true }); kids.push(id); stats.beams++; });
   }
   function pitchedRoof(fl, r, pl) {
     const sl = Math.hypot(1, r.pitch), T1 = roofDrop(r) + ROOF_FIN, groups = new Map(), kind = { 박공: 'GABLE_ROOF', 모임: 'HIP_ROOF', 외쪽: 'SHED_ROOF' }[r.type], multi = r.wings.length > 1;
@@ -160,7 +170,7 @@ export function buildIFC(project, d, { now = new Date() } = {}) {
   }
   function spaceOf(fl, r, pl) {
     const I0 = innerRect(r, fl), n = I0.w > 10 && I0.h > 10 ? I0 : r, key = `${fl.id}|${r.id}`, nm = r.name || ROOM_TYPES[r.type]?.label || '방';
-    const id = f.add('IFCSPACE', gid('space|' + key), null, S(nm), null, S(ROOM_TYPES[r.type]?.label || '기타'), place(pl, [n.x, -n.y - n.h, 0]), shape(paint([box(0, n.w, 0, n.h, 0, fl.ceiling)], 'space')), S(nm), E('ELEMENT'), E('INTERNAL'), null); stats.spaces++;
+    const id = f.add('IFCSPACE', gid('space|' + key), null, S(nm), null, S(ROOM_TYPES[r.type]?.label || '기타'), place(pl, [n.x, -n.y - n.h, 0]), shape(paint([box(0, n.w, 0, n.h, 0, fl.ceiling)], 'space')), S(nm), E('ELEMENT'), E('INTERNAL'), null); stats.spaces++; spaceId.set(r.id, id);
     pset(id, 'Pset_SpaceCommon', { IsExternal: false }); qto(key, id, 'Qto_SpaceBaseQuantities', { FinishCeilingHeight: ['L', fl.ceiling], NetFloorArea: ['A', n.w * n.h / M2] }); qto('c' + key, id, '집짓기_면적', { 중심선면적: ['A', r.area] }); return id;
   }
 

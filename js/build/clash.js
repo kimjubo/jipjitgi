@@ -7,8 +7,11 @@ import { elecModel } from '../drawings/sys/elec.js';
 import { openingsOf, inner } from '../drawings/sys/base.js';
 import { furnish, doorSwing } from '../drawings/plan-parts.js';
 import { swingBox } from '../plan/advice.js';
+import { bld } from '../drawings/units.js';
+import { isComplex } from '../data/uses.js';
 
 const mm = v => fmt.n(Math.round(v / 10) * 10) + 'mm', hz = side => side === 'N' || side === 'S', name = (d, f, r) => (d.floors.length > 1 ? f.name + ' ' : '') + r.name;
+let unitOf = null; const unitName = (d, r) => { const u = unitOf?.get(r.id); return u ? u.name + ' ' : ''; }; // 여러 집이면 호수를 앞에 붙인다
 const FURN = { bed: '침대', sofa: '소파', hanger: '붙박이 옷장', shelf: '선반', shoe: '신발장' };
 
 /** 문짝을 90도로 열어 옆벽에 붙거나, 180도로 젖혀 같은 벽에 붙을 때 벽 앞을 가리는 구간 [{side, a, b}] (벽 따라 좌표 mm) */
@@ -50,13 +53,15 @@ const AUTO = {
   },
   /** 분전반이 신발장·옷장 자리에 있나 */
   cabinet(p, d, E) {
+    const all = E.floors.flatMap(m => (m.panels || []).map(P => ({ m, P }))); if (all.length) { const hits = all.flatMap(({ m, P }) => { const on = furnish(P.room, m.floor, p).items.find(i => FURN[i.kind] && i.side === P.side && P.x > i.box.x - 200 && P.x < i.box.x + i.box.w + 200 && P.y > i.box.y - 200 && P.y < i.box.y + i.box.h + 200); return on ? [`${unitName(d, P.room)}${P.room.name} 분전반 자리와 ${FURN[on.kind]} 자리가 겹쳐`] : []; }); return { hits, ok: `분전반 ${all.length}곳을 가리는 큰 가구가 없어` }; } // 집·가게마다 하나
     const m = E.floors.find(x => x.panel), P = m?.panel; if (!P) return null; const on = furnish(P.room, m.floor, p).items.find(i => FURN[i.kind] && i.side === P.side && P.x > i.box.x - 200 && P.x < i.box.x + i.box.w + 200 && P.y > i.box.y - 200 && P.y < i.box.y + i.box.h + 200);
     return { hits: on ? [`${P.room.name} 분전반 자리와 ${FURN[on.kind]} 자리가 겹쳐`] : [], ok: `분전반(${P.room.name})을 가리는 큰 가구가 없어` };
   },
-  panel(p, d, E) { const P = E.floors.find(x => x.panel)?.panel; return P && { info: `도면의 분전반 자리: 1층 ${P.room.name}` }; },
+  panel(p, d, E) { const all = E.floors.flatMap(m => m.panels || []); if (all.length) return { info: `도면의 분전반 자리 ${all.length}곳: ${[...new Set(all.map(P => unitName(d, P.room) + P.room.name))].slice(0, 6).join(', ')}${all.length > 6 ? ' 등' : ''}` }; const P = E.floors.find(x => x.panel)?.panel; return P && { info: `도면의 분전반 자리: 1층 ${P.room.name}` }; },
   ceiling(p, d) { return { info: `층 높이에서 천장 높이를 뺀 값: ${d.floors.filter(f => f.rooms.length).map(f => `${f.name} ${mm(f.height - f.ceiling)}`).join(', ')}. 여기서 보·바닥 두께를 빼면 관이 지날 자리야` }; },
   /** 보일러 방 바깥벽에서 제일 가까운 창·문. 기준 거리는 업체 확인이라 재기만 한다 */
   flue(p, d, E) {
+    if (isComplex(p)) { const B = E.floors.flatMap(m => m.fixtures.filter(x => x.type === 'boiler').map(b => ({ m, b }))); if (!B.length) return null; const bad = B.filter(({ m, b }) => !m.floor.walls.some(w => w.ext && w.rooms.includes(b.room.id) && w.face === b.side)); return bad.length ? { hits: bad.map(({ b }) => `${unitName(d, b.room)}보일러가 바깥벽에 안 붙어 있어. 연통이 지나갈 길부터 정해`), ok: '' } : { info: `보일러 ${B.length}대가 모두 바깥벽에 붙어 있어. 연통 끝과 위아래 집 창 사이 거리는 확인 필요` }; }
     for (const m of E.floors) { const b = m.fixtures.find(x => x.type === 'boiler'); if (!b) continue; const own = m.floor.walls.find(w => w.ext && w.rooms.includes(b.room.id) && w.face === b.side); // 북쪽 벽에 붙은 기구는 바깥도 북쪽
       if (!own) return { hits: [`보일러(${name(d, m.floor, b.room)})가 바깥벽에 안 붙어 있어. 연통이 지나갈 길부터 정해`], ok: '' };
       const c = along(b), near = m.floor.walls.filter(w => w.ext && w.face === own.face && Math.abs(w.at - own.at) < 60).flatMap(w => w.openings).map(o => ({ o, gap: Math.max(0, Math.abs((hz(b.side) ? o.x : o.y) - c) - o.w / 2) })).sort((x, y) => x.gap - y.gap)[0];
@@ -74,7 +79,7 @@ const AUTO = {
 
 /** 자동 점검 → {이름: {st:'warn'|'ok'|'info', lines:[…]}}. 하나가 실패해도 나머지는 나온다 */
 export function autoClash(p, d) {
-  const out = {}; if (!d.floors.some(f => f.rooms.length)) return out; let E; try { E = elecModel(p, d); } catch (e) { console.warn('부딪힘 자동 점검', e); return out; }
+  const out = {}, B = bld(p, d); unitOf = B.on ? B.of : null; if (!d.floors.some(f => f.rooms.length)) return out; let E; try { E = elecModel(p, d); } catch (e) { console.warn('부딪힘 자동 점검', e); return out; }
   for (const [k, fn] of Object.entries(AUTO)) try { const r = fn(p, d, E); if (r) out[k] = r.info ? { st: 'info', lines: [r.info] } : r.hits.length ? { st: 'warn', lines: r.hits } : { st: 'ok', lines: [r.ok] }; } catch (e) { console.warn('부딪힘', k, e); }
   return out;
 }

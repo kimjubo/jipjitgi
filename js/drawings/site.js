@@ -3,23 +3,28 @@
 import { LW, AREA, C, sheet, line, rect, poly, circle, text, loops, dimChain, northArrow, scaleBar, viewTitle, pickScale, textW, table, hatch } from './frame.js';
 import { SYSTEMS, ROOM_TYPES, PYEONG, bboxOf } from '../core/model.js';
 import { edgeGaps, houseRects, roadNeeds, effectiveSite, parkingSpots, convexInside, ptSeg, pointIn, sunNeed } from '../engine/sitegeo.js';
-import { limits, coverageArea, parkingNeed, permitPath } from '../engine/rules.js';
+import { limits, coverageArea, parkingNeed, parkingLayout, permitPath } from '../engine/rules.js';
 import { drainModel } from './sys/pipe.js';
 import { Labels } from './sys/base.js';
 import { downspouts } from './plans.js';
 import { axonometric } from './axon.js';
 import { topZ } from './elevations.js';
+import { bld, unitSheets, floorUse, scaleText, POST } from './units.js';
+import { useOf } from '../data/uses.js';
 import { insetLoop, overlap, boxPts } from './geom.js';
 
 const n0 = v => Math.round(v).toLocaleString('en-US'), a2 = v => (Math.round(v * 100) / 100).toFixed(2), py = v => (v / PYEONG).toFixed(1);
 const has = v => v || '(미입력)';
 
 /* ---------- A-001 표지 ---------- */
+const unitNote = (p, d) => { const B = bld(p, d); return B.on ? ', ' + scaleText(B) : ''; };
+/** 주차: 복합 건물은 필로티 칸을 먼저 세고 모자란 만큼 마당에 */
+const carPlan = (p, d) => { const B = bld(p, d); if (!B.on) { const cars = parkingNeed(d.areas.gross); return { cars, stalls: parkingSpots(p, d, Math.max(1, cars)), under: [], put: parkingSpots(p, d, cars).length }; } const more = B.cars > B.stalls.length, stalls = more ? parkingLayout(p, d, B.cars).yard : []; return { cars: B.cars, stalls, under: B.stalls, put: stalls.length + B.stalls.length }; };
 function cover(p, d) {
   const cx = AREA.x + AREA.w / 2, A = d.areas, t = (p.meta.name || '우리 집') + ' 신축공사', size = Math.min(12, 270 / textW(t, 1));
   let s = text(cx, 40, t, { size, bold: true }) + text(cx, 51, '건 축 설 계 도 서', { size: 5 }) + line(cx - 60, 56, cx + 60, 56, { w: LW.cut });
   s += axonometric(p, d, { x: 60, y: 68, w: 230, h: 130 });
-  const cols = [{ w: 24 }, { w: 56 }, { w: 24 }, { w: 56 }], rows = [['대지위치', p.meta.address || '(주소 미입력)', '건축주', has(p.meta.owner)], ['용도지역', p.site.zone, '주용도', '단독주택'], ['대지면적', a2(A.site) + '㎡', '구조', SYSTEMS[p.house.system].label], ['건축면적', a2(A.building) + '㎡', '규모', `지상 ${A.floors}층`], ['연면적', `${a2(A.gross)}㎡ (${py(A.gross)}평)`, '최고높이', (topZ(d) / 1000).toFixed(2) + 'm']];
+  const cols = [{ w: 24 }, { w: 56 }, { w: 24 }, { w: 56 }], rows = [['대지위치', p.meta.address || '(주소 미입력)', '건축주', has(p.meta.owner)], ['용도지역', p.site.zone, '주용도', useOf(p).legal], ['대지면적', a2(A.site) + '㎡', '구조', SYSTEMS[p.house.system].label], ['건축면적', a2(A.building) + '㎡', '규모', `지상 ${A.floors}층` + unitNote(p, d)], ['연면적', `${a2(A.gross)}㎡ (${py(A.gross)}평)`, '최고높이', (topZ(d) / 1000).toFixed(2) + 'm']];
   s += table(cx - 80, 212, cols, rows, { size: 2.9, row: 8 }).svg;
   s += text(cx, 268, '이 도서는 건축주가 만든 검토용이다. 건축법 제23조에 따라 신고·허가용 설계도서는 원칙적으로 건축사가 작성한다.', { size: 2.5 }) + text(cx, 273, '건축사가 검토·수정하고 서명해야 제출과 시공에 쓸 수 있다.', { size: 2.5 });
   return sheet({ id: 'cover', no: 'A-001', title: '표지', scale: '', project: p, body: s });
@@ -37,17 +42,18 @@ function index(p, list) {
 
 /* ---------- A-003 건축개요·면적표 ---------- */
 function outline(p, d) {
-  const s0 = p.site, A = d.areas, lim = limits(s0), eff = effectiveSite(s0), cov = coverageArea(d), cars = parkingNeed(A.gross), put = parkingSpots(p, d, cars).length, bcr = eff > 0 ? cov / eff * 100 : 0, far = eff > 0 ? A.gross / eff * 100 : 0, path = permitPath(p, d), F = p.house.finishes;
+  const s0 = p.site, A = d.areas, lim = limits(s0), eff = effectiveSite(s0), cov = coverageArea(d), { cars, put, under } = carPlan(p, d), B = bld(p, d), bcr = eff > 0 ? cov / eff * 100 : 0, far = eff > 0 ? A.gross / eff * 100 : 0, path = permitPath(p, d), F = p.house.finishes;
   const L = [{ w: 30, label: '구분', align: 'middle' }, { w: 118, label: '내용' }], roads = d.edges.filter(e => e.road).map(e => `${({ N: '북', S: '남', E: '동', W: '서' })[e.face]}측 폭 ${(e.road.width / 1000).toFixed(1)}m, 접한 길이 ${(e.len / 1000).toFixed(2)}m`).join(' / ') || '접한 도로 없음(확인 필요)';
-  const rows = [['공사명', (p.meta.name || '우리 집') + ' 신축공사'], ['대지위치', p.meta.address || '(주소 미입력)'], ['지목', s0.landCategory], ['용도지역', s0.zone + (s0.district ? ` · ${s0.district}` : '')], ['도로', roads], ['대지면적', `${a2(A.site)}㎡ (${py(A.site)}평)` + (A.site - eff > 0.005 ? `, 건축선 후퇴 뺀 ${a2(eff)}㎡` : '')], ['주용도', '단독주택'], ['구조', SYSTEMS[p.house.system].label], ['규모', `지상 ${A.floors}층, 지하 없음`],
-    ['건축면적', `${a2(cov)}㎡`], ['연면적', `${a2(A.gross)}㎡ (${py(A.gross)}평)`], ['건폐율', `${a2(bcr)}% (한도 ${lim.bcr}%${lim.byOrd.bcr ? ', 조례 입력값' : ', 법 상한. 조례 확인'})`], ['용적률', `${a2(far)}% (한도 ${lim.far}%${lim.byOrd.far ? ', 조례 입력값' : ', 법 상한. 조례 확인'})`], ['최고높이', `${(topZ(d) / 1000).toFixed(2)}m (지반면~지붕 바탕 꼭대기)`], ['주차', cars ? `법정 ${cars}대, 계획 ${put}대${put < cars ? ' (자리 부족)' : ''}` : '의무 없음(시설면적 50㎡ 이하)'],
+  const rows = [['공사명', (p.meta.name || '우리 집') + ' 신축공사'], ['대지위치', p.meta.address || '(주소 미입력)'], ['지목', s0.landCategory], ['용도지역', s0.zone + (s0.district ? ` · ${s0.district}` : '')], ['도로', roads], ['대지면적', `${a2(A.site)}㎡ (${py(A.site)}평)` + (A.site - eff > 0.005 ? `, 건축선 후퇴 뺀 ${a2(eff)}㎡` : '')], ['주용도', useOf(p).legal], ['구조', SYSTEMS[p.house.system].label], ['규모', `지상 ${A.floors}층, 지하 없음` + unitNote(p, d)],
+    ['건축면적', `${a2(cov)}㎡`], ['연면적', `${a2(A.gross)}㎡ (${py(A.gross)}평)`], ['건폐율', `${a2(bcr)}% (한도 ${lim.bcr}%${lim.byOrd.bcr ? ', 조례 입력값' : ', 법 상한. 조례 확인'})`], ['용적률', `${a2(far)}% (한도 ${lim.far}%${lim.byOrd.far ? ', 조례 입력값' : ', 법 상한. 조례 확인'})`], ['최고높이', `${(topZ(d) / 1000).toFixed(2)}m (지반면~지붕 바탕 꼭대기)`], ['주차', cars ? `법정 ${cars}대, 계획 ${put}대${under.length ? `(필로티 ${under.length}대)` : ''}${put < cars ? ' (자리 부족)' : ''}` : '의무 없음(시설면적 50㎡ 이하)'],
     ['급수·오수', `${s0.water} / ${s0.sewer}`], ['난방', F.heating], ['외벽·지붕 마감', `${F.ext} / ${F.roof}`], ['인허가', `${path.type} 대상으로 추정. 건축과 확인`]];
   let s = viewTitle(AREA.x + 80, 24, '건축 개요'); const t1 = table(AREA.x + 5, 33, L, rows, { size: 2.6, row: 8.2 }); s += t1.svg;
   const x = AREA.x + 167, R = [{ w: 40, label: '층', align: 'middle' }, { w: 38, label: '바닥면적(㎡)', align: 'end' }, { w: 30, label: '평', align: 'end' }, { w: 40, label: '용도', align: 'middle' }];
-  const t2 = table(x, 33, R, [...d.floors.map(f => [f.name, a2(f.area), py(f.area), '단독주택']), ['합계(연면적)', a2(A.gross), py(A.gross), '']], { size: 2.6, row: 7 }); s += viewTitle(x + 74, 24, '층별 면적표') + t2.svg;
-  const rooms = d.floors.flatMap(f => f.rooms.filter(r => !ROOM_TYPES[r.type]?.noArea).map(r => [f.name, r.name, `${n0(r.w)}×${n0(r.h)}`, a2(r.area), py(r.area)])), y3 = 33 + t2.h + 20, row = Math.min(6.4, (AREA.y + AREA.h - y3 - 4) / (rooms.length + 2));
-  s += viewTitle(x + 74, y3 - 9, '실별 면적표') + table(x, y3, [{ w: 18, label: '층', align: 'middle' }, { w: 46, label: '방 이름' }, { w: 38, label: '가로×세로(mm)', align: 'middle' }, { w: 25, label: '면적(㎡)', align: 'end' }, { w: 21, label: '평', align: 'end' }], [...rooms, ['', '합계', '', a2(d.floors.flatMap(f => f.rooms).filter(r => !ROOM_TYPES[r.type]?.noArea).reduce((a, r) => a + r.area, 0)), '']], { size: Math.min(2.5, row * 0.43), row }).svg;
-  return sheet({ id: 'outline', no: 'A-003', title: '건축개요·면적표', project: p, body: s, notes: ['면적은 벽 중심선으로 둘러싼 넓이(건축법 시행령 제119조 방식).', '건축면적에는 처마가 벽 중심선에서 1m 넘게 나간 경우 넘은 부분을 더했다. 외벽이 단열재로 두꺼운 집은 산정 기준선이 달라질 수 있어 건축사 확인.', '대지면적은 입력한 경계 기준. 지적측량 성과로 바꿔 넣어야 확정된다.', '건폐율·용적률 한도는 시·군 조례가 더 낮을 수 있다. 토지이용계획확인서와 조례로 확인.', '최고높이는 평평한 지반을 가정. 경사지는 가중평균 지표면으로 다시 계산.', '주차 대수는 주차장법 시행령 별표 1(50㎡ 초과 150㎡ 이하 1대, 150㎡ 초과는 100㎡마다 1대 추가) 기준, 2026-12-30 확인. 조례가 다를 수 있다.', '실별 면적 합계는 방이 겹치면 연면적과 다를 수 있다.'] });
+  const t2 = table(x, 33, R, [...d.floors.map(f => [f.name, a2(f.area), py(f.area), floorUse(p, d, f)]), ['합계(연면적)', a2(A.gross), py(A.gross), '']], { size: 2.6, row: 7 }); s += viewTitle(x + 74, 24, '층별 면적표') + t2.svg;
+  if (B.on) { const S = B.sum, y = 33 + t2.h + 20, own = B.units.filter(u => u.kind !== 'common'); s += viewTitle(x + 74, y - 9, '세대 개요') + table(x, y, [{ w: 30, label: '호수', align: 'middle' }, { w: 40, label: '쓰임', align: 'middle' }, { w: 39, label: '전용면적(㎡)', align: 'end' }, { w: 39, label: '방·욕실', align: 'middle' }], [...own.map(u => [u.name, u.kind === 'home' ? '주택' : '가게·사무실', a2(u.net), u.kind === 'home' ? `방 ${u.beds}, 욕실 ${u.baths}` : '-']), ['공용', '계단·복도', a2(S.commonArea), '-'], ...(B.piloti.area > 1 ? [['필로티', '주차(연면적 제외)', a2(B.piloti.area), `기둥 ${B.posts.length}개`]] : [])], { size: 2.5, row: Math.min(6.4, 150 / (own.length + 3)) }).svg; }
+  else { const rooms = d.floors.flatMap(f => f.rooms.filter(r => !ROOM_TYPES[r.type]?.noArea).map(r => [f.name, r.name, `${n0(r.w)}×${n0(r.h)}`, a2(r.area), py(r.area)])), y3 = 33 + t2.h + 20, row = Math.min(6.4, (AREA.y + AREA.h - y3 - 4) / (rooms.length + 2));
+  s += viewTitle(x + 74, y3 - 9, '실별 면적표') + table(x, y3, [{ w: 18, label: '층', align: 'middle' }, { w: 46, label: '방 이름' }, { w: 38, label: '가로×세로(mm)', align: 'middle' }, { w: 25, label: '면적(㎡)', align: 'end' }, { w: 21, label: '평', align: 'end' }], [...rooms, ['', '합계', '', a2(d.floors.flatMap(f => f.rooms).filter(r => !ROOM_TYPES[r.type]?.noArea).reduce((a, r) => a + r.area, 0)), '']], { size: Math.min(2.5, row * 0.43), row }).svg; }
+  return sheet({ id: 'outline', no: 'A-003', title: '건축개요·면적표', project: p, body: s, notes: ['면적은 벽 중심선으로 둘러싼 넓이(건축법 시행령 제119조 방식).', '건축면적에는 처마가 벽 중심선에서 1m 넘게 나간 경우 넘은 부분을 더했다. 외벽이 단열재로 두꺼운 집은 산정 기준선이 달라질 수 있어 건축사 확인.', '대지면적은 입력한 경계 기준. 지적측량 성과로 바꿔 넣어야 확정된다.', '건폐율·용적률 한도는 시·군 조례가 더 낮을 수 있다. 토지이용계획확인서와 조례로 확인.', '최고높이는 평평한 지반을 가정. 경사지는 가중평균 지표면으로 다시 계산.', ...(B.on ? ['주차 대수는 세대 수와 가게 넓이로 잡은 값. 시·군·구 주차장 조례가 더 많이 요구할 수 있어 허가 전에 확인.', '세대별 전용·공용 면적은 A-003-2. 필로티는 연면적에서 뺐다.'] : ['주차 대수는 주차장법 시행령 별표 1(50㎡ 초과 150㎡ 이하 1대, 150㎡ 초과는 100㎡마다 1대 추가) 기준, 2026-12-30 확인. 조례가 다를 수 있다.', '실별 면적 합계는 방이 겹치면 연면적과 다를 수 있다.'])] });
 }
 
 /* ---------- A-004 구적도 ---------- */
@@ -80,7 +86,7 @@ function measure(p, d) {
 /* ---------- A-101 배치도 ---------- */
 /** 배치도에 놓이는 외부 시설(대지 좌표 mm). 토목·물량 쪽에서도 쓸 수 있게 공개 */
 export function sitePlan(p, d) {
-  const s = p.site, hp = p.house.pos, S = q => [q[0] + hp.x, q[1] + hp.y], { walls, eaves } = houseRects(p, d), houseP = eaves.map(r => boxPts(r.x, r.y, r.w, r.h)), cars = parkingNeed(d.areas.gross), stalls = parkingSpots(p, d, Math.max(1, cars)), road = d.edges.find(e => e.road) || null;
+  const s = p.site, hp = p.house.pos, S = q => [q[0] + hp.x, q[1] + hp.y], { walls, eaves } = houseRects(p, d), houseP = eaves.map(r => boxPts(r.x, r.y, r.w, r.h)), { cars, stalls, under } = carPlan(p, d), road = d.edges.find(e => e.road) || null;
   const eb = bboxOf(eaves), dr = (() => { try { return drainModel(p, d); } catch { return null; } })(), septicOn = /정화조|오수처리|개인/.test(s.sewer), pits = (dr?.pits || []).map(q => ({ no: q.no, end: q.end, at: S(q.xy) })).filter(q => !q.end || (pointIn(q.at, s.poly) && !stalls.some(k => overlap(boxPts(q.at[0] - 300, q.at[1] - 300, 600, 600), k)))), end = pits[pits.length - 1]?.at || [eb.x - 1500, eb.y + eb.h / 2];
   let septic = null; const gapL = edgeGaps(p, d).filter(g => g?.wall?.p).map(g => [g.wall.p, g.wall.q]); if (septicOn) { // 이격거리 치수선 자리는 되도록 비운다
     let best = null; const fit = (x, y, w, h) => { const b = boxPts(x, y, w, h), g = boxPts(x - 300, y - 300, w + 600, h + 600); return convexInside(g, s.poly) && !houseP.some(q => overlap(boxPts(x - 500, y - 500, w + 1000, h + 1000), q)) && !stalls.some(q => overlap(g, q)) && !pits.some(q => overlap(b, boxPts(q.at[0] - 400, q.at[1] - 400, 800, 800))) ? b : null; };
@@ -98,7 +104,7 @@ export function sitePlan(p, d) {
   const rain = road ? ring.map(q => outlet(q)).sort((a, b) => a.L - b.L)[0] : null, src = septic ? [septic.x + septic.w / 2, septic.y + septic.h / 2] : end, sewer = road ? around(src) : null;
   const spouts = d.roofs.flatMap(r => downspouts(r)).map(S), bo = dr?.fx.flatMap(x => x.list).find(q => q.type === 'boiler'), wIn = bo ? S([bo.x, bo.y]) : [walls[0].x + walls[0].w / 2, walls[0].y + walls[0].h / 2]; let water = null; if (road && s.water === '상수도') { const f = ptSeg(wIn, road.a, road.b).q; water = { from: f, to: wIn }; }
   let well = null; if (s.water !== '상수도') { let best = null; const bb = bboxOf(s.poly.map(q => ({ x: q[0], y: q[1], w: 0, h: 0 }))); for (let x = bb.x; x < bb.x + bb.w; x += 500) for (let y = bb.y; y < bb.y + bb.h; y += 500) { const b = boxPts(x - 1200, y - 1200, 2400, 2400); if (!convexInside(b, s.poly) || houseP.some(q => overlap(b, q)) || stalls.some(q => overlap(b, q))) continue; const c = Math.hypot(x - src[0], y - src[1]); if (!best || c > best.c) best = { c, at: [x, y] }; } well = best; }
-  return { walls, eaves, stalls, cars, road, pits, end, septic, ring, rain, sewer, spouts, water, well, S };
+  return { walls, eaves, stalls, under, cars, road, pits, end, septic, ring, rain, sewer, spouts, water, well, S };
 }
 const midLast = a => { const p = a[a.length - 2], q = a[a.length - 1]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
 const crosses = (a, b, q) => { for (let i = 0; i <= 40; i++) { const x = a[0] + (b[0] - a[0]) * i / 40, y = a[1] + (b[1] - a[1]) * i / 40; if (overlap(boxPts(x - 50, y - 50, 100, 100), q)) return true; } return false; };
@@ -111,7 +117,7 @@ function dimA(a, b, label, o = {}) {
 }
 
 function layout(p, d) {
-  const s0 = p.site, P = s0.poly, G = sitePlan(p, d), needs = roadNeeds(s0), LX = 62; // LX=오른쪽 범례 폭
+  const s0 = p.site, P = s0.poly, G = sitePlan(p, d), B = bld(p, d), needs = roadNeeds(s0), LX = 62; // LX=오른쪽 범례 폭
   const ext = P.concat(d.edges.filter(e => e.road).flatMap(e => [e.a, e.b].map(q => [q[0] + e.outward[0] * e.road.width, q[1] + e.outward[1] * e.road.width]))), b = bboxOf(ext.map(q => ({ x: q[0], y: q[1], w: 0, h: 0 }))), aw = AREA.w - LX - 8, ah = AREA.h - 22, m = 13;
   const n = pickScale(b.w, b.h, aw - 2 * m, ah - 2 * m, [50, 100, 150, 200, 250, 300, 400, 500, 600, 1000]), k = C(n), ox = AREA.x + (aw - b.w * k) / 2 - b.x * k, oy = AREA.y + (ah - b.h * k) / 2 - b.y * k, V = q => [ox + q[0] * k, oy + q[1] * k], VV = a => a.map(V), lab = new Labels({ x: AREA.x, y: AREA.y, w: aw, h: ah });
   let s = '', top = '';
@@ -130,9 +136,11 @@ function layout(p, d) {
   const hatchLoops = d.footprintLoops.map(l => insetLoop(l, -houseRects(p, d).half).map(G.S)); for (const r of d.roofs) s += loops(r.loops.map(l => VV(l.map(G.S))), { w: LW.thin, dash: 'hidden' });
   s += loops(hatchLoops.map(VV), { fill: '#fff', stroke: 'none' }) + d.footprint.map(r => { const q = VV(boxPts(r.x, r.y, r.w, r.h).map(G.S)); return hatch(q, 'plain', { gap: 2.2, color: '#bdbdb8' }); }).join('') + loops(hatchLoops.map(VV), { w: 0.6 });
   for (const w of G.walls) { const q = V([w.x, w.y]); lab.block(q[0], q[1], q[0] + w.w * k, q[1] + w.h * k); }
-  const big = d.footprint.reduce((m, r) => r.w * r.h > m.w * m.h ? r : m), bc = V(G.S([big.x + big.w / 2, big.y + big.h / 2])); [['신축 주택', 3.6, 1], [`${SYSTEMS[p.house.system].label}, 지상 ${d.areas.floors}층`, 2.4], [`건축면적 ${a2(d.areas.building)}㎡`, 2.4], [`1층 바닥 GL+${n0(p.house.foundation.height)}`, 2.4]].forEach(([t, z, bo], i) => top += text(bc[0], bc[1] - 5 + i * 4, t, { size: z, bold: !!bo, bg: true, mid: true }));
+  const big = d.footprint.reduce((m, r) => r.w * r.h > m.w * m.h ? r : m), bc = V(G.S([big.x + big.w / 2, big.y + big.h / 2])); [[B.on ? '신축 건물' : '신축 주택', 3.6, 1], [`${SYSTEMS[p.house.system].label}, 지상 ${d.areas.floors}층${unitNote(p, d)}`, 2.4], [`건축면적 ${a2(d.areas.building)}㎡`, 2.4], [`1층 바닥 GL+${n0(p.house.foundation.height)}`, 2.4]].forEach(([t, z, bo], i) => top += text(bc[0], bc[1] - 5 + i * 4, t, { size: z, bold: !!bo, bg: true, mid: true }));
+  for (const t of G.under) { const q = V(G.S([t.box.x, t.box.y])), w = t.box.w * k, h = t.box.h * k; s += rect(q[0], q[1], w, h, { w: LW.thin, dash: 'hidden', fill: '#fff' }) + text(q[0] + w / 2, q[1] + h / 2, 'P', { size: Math.min(3, Math.min(w, h) * .5), bold: true, mid: true, fill: '#555' }); }
+  for (const c of B.posts) { const q = V(G.S([c[0] - POST / 2, c[1] - POST / 2])); s += rect(q[0], q[1], POST * k, POST * k, { fill: '#555', w: LW.hair }); }
   // 현관
-  for (const w of d.floors[0].walls) if (w.ext) for (const o of w.openings) if (o.kind === 'door') { const u = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[w.face], at = w.dir === 'h' ? [o.x, w.at] : [w.at, o.y], q = V(G.S(at)), e = houseRects(p, d).half * k + .6, tip = [q[0] + u[0] * e, q[1] + u[1] * e], v = [-u[1], u[0]]; top += poly([tip, [tip[0] + u[0] * 3 + v[0] * 1.6, tip[1] + u[1] * 3 + v[1] * 1.6], [tip[0] + u[0] * 3 - v[0] * 1.6, tip[1] + u[1] * 3 - v[1] * 1.6]], { fill: '#000', w: LW.hair }); lab.dot(tip[0] + u[0] * 1.5, tip[1] + u[1] * 1.5, 2); lab.add(tip[0] + u[0] * 2, tip[1] + u[1] * 2, /현관/.test(o.style) ? '현관' : '출입문', { size: 2.4, bold: true, pri: 9, bg: true }); }
+  for (const w of d.floors[0].walls) if (w.ext) for (const o of w.openings) if (o.kind === 'door') { const u = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[w.face], at = w.dir === 'h' ? [o.x, w.at] : [w.at, o.y], q = V(G.S(at)), e = houseRects(p, d).half * k + .6, tip = [q[0] + u[0] * e, q[1] + u[1] * e], v = [-u[1], u[0]]; top += poly([tip, [tip[0] + u[0] * 3 + v[0] * 1.6, tip[1] + u[1] * 3 + v[1] * 1.6], [tip[0] + u[0] * 3 - v[0] * 1.6, tip[1] + u[1] * 3 - v[1] * 1.6]], { fill: '#000', w: LW.hair }); lab.dot(tip[0] + u[0] * 1.5, tip[1] + u[1] * 1.5, 2); lab.add(tip[0] + u[0] * 2, tip[1] + u[1] * 2, /현관/.test(o.style) ? '현관' : o.style === '유리문' ? B.of.get(w.rooms.find(Boolean))?.name || '가게' : '출입문', { size: 2.4, bold: true, pri: 9, bg: true }); }
   // 배관
   const pipe = (a, o, c) => { const q = VV(a); q.slice(1).forEach((z, i) => lab.seg(q[i], z, .5)); return poly(q, { close: false, w: LW.main, dash: o, color: c }); }, CS = { sew: '#7a4a12', rain: '#1b5f8a', wat: '#1f7a3a' };
   s += poly(VV(G.ring), { w: LW.thin, color: CS.rain, dash: 'dash' }); VV(G.ring).forEach((q, i, a) => { const z = a[(i + 1) % 4]; lab.seg(q, z, .4); s += rect(q[0] - 1.3, q[1] - 1.3, 2.6, 2.6, { w: LW.thin, fill: '#fff', color: CS.rain }) + line(q[0] - 1.3, q[1], q[0] + 1.3, q[1], { w: LW.hair, color: CS.rain }); }); if (G.rain) { s += pipe(G.rain.pts, 'dash', CS.rain); const q = V(midLast(G.rain.pts)); lab.add(...q, '빗물 → 도로 측구', { size: 2.1, pri: 4, bg: true, fill: CS.rain }); }
@@ -154,7 +162,7 @@ function layout(p, d) {
   let L = text(lx, 20, '범례', { size: 3, bold: true, anchor: 'start' }) + line(lx, 22, lx + LX - 2, 22, { w: LW.thin }), ly = 28; const items = [[(x, y) => line(x, y, x + 9, y, { w: .6, dash: '3 .7 .6 .7 .6 .7' }), '대지 경계선'], [(x, y) => line(x, y, x + 9, y, { w: .6 }), '외벽 바깥면'], [(x, y) => line(x, y, x + 9, y, { w: LW.thin, dash: 'hidden' }), '처마 끝'], [ink(CS.sew), '오수관'], [(x, y) => circle(x + 4.5, y, 1.3, { w: LW.thin, color: CS.sew }), '오수받이'], [ink(CS.rain, 'dash'), '빗물관'], [(x, y) => rect(x + 3.2, y - 1.3, 2.6, 2.6, { w: LW.thin, color: CS.rain }), '빗물받이'], [ink(CS.wat, 'dot'), s0.water === '상수도' ? '수도 인입' : '지하수관'], [(x, y) => poly([[x + 4.5, y + 1.5], [x + 2.9, y - 1.5], [x + 6.1, y - 1.5]], { fill: '#000', w: LW.hair }), '출입구']]; for (const [f, t] of items) { L += f(lx + 1, ly) + text(lx + 13, ly, t, { size: 2.4, anchor: 'start', mid: true }); ly += 5.6; }
   const F = { N: '북', S: '남', E: '동', W: '서' }; ly += 6; L += text(lx, ly, '경계별 거리(mm)', { size: 3, bold: true, anchor: 'start' }); L += table(lx, ly + 3, [{ w: 16, label: '변', align: 'middle' }, { w: 22, label: '외벽', align: 'end' }, { w: 22, label: '처마 끝', align: 'end' }], gaps.map((g, i) => [`${i + 1} ${F[d.edges[i].face]}${d.edges[i].road ? '(도로)' : ''}`, n0(g.wall.d), n0(g.eave.d)]), { size: 2.2, row: 5.4 }).svg;
   s = s + top + L + viewTitle(AREA.x + aw / 2, ty, '배치도', scale) + scaleBar(AREA.x + 4, ty + 2, k) + northArrow(lx + LX - 14, ty - 12, 6.5, s0.north);
-  const lack = G.stalls.length < G.cars, notes = ['거리는 외벽 바깥면에서 경계선까지 가장 가까운 값(mm). 처마 끝 거리는 표 참조.', '민법 제242조: 특별한 관습이 없으면 경계에서 0.5m 이상 띄운다. 지역 조례의 "대지 안의 공지"가 더 클 수 있어 건축과 확인(2026-12-30 확인).', /전용주거|일반주거/.test(s0.zone) ? '정북 일조(건축법 제61조): 높이 10m 이하는 정북쪽 경계에서 1.5m 이상. 2026-11-12부터 기준이 바뀌었으니 현행 조문과 조례 확인.' : '', `주차칸 ${lack ? `부족: ${G.cars}대 필요, ${G.stalls.length}대만 들어감` : '2.5×5.0m(주차장법 시행규칙, 일반형)'}. 주차칸 아래에는 정화조를 두지 않는다.`, G.cars === 0 ? '연면적 50㎡ 이하라 주차 의무는 없지만 한 칸을 표시했다.' : '',
+  const have = G.stalls.length + G.under.length, lack = have < G.cars, notes = ['거리는 외벽 바깥면에서 경계선까지 가장 가까운 값(mm). 처마 끝 거리는 표 참조.', '민법 제242조: 특별한 관습이 없으면 경계에서 0.5m 이상 띄운다. 지역 조례의 "대지 안의 공지"가 더 클 수 있어 건축과 확인(2026-12-30 확인).', /전용주거|일반주거/.test(s0.zone) ? '정북 일조(건축법 제61조): 높이 10m 이하는 정북쪽 경계에서 1.5m 이상. 2026-11-12부터 기준이 바뀌었으니 현행 조문과 조례 확인.' : '', `주차칸 ${lack ? `부족: ${G.cars}대 필요, ${have}대만 들어감` : '2.5×5.0m(주차장법 시행규칙, 일반형)'}${G.under.length ? `. 점선 P ${G.under.length}칸은 2층 밑 필로티` : ''}. 주차칸 아래에는 정화조를 두지 않는다.`, G.cars === 0 ? '연면적 50㎡ 이하라 주차 의무는 없지만 한 칸을 표시했다.' : '',
     /정화조|오수|개인/.test(s0.sewer) ? (G.septic ? '정화조 위치·크기는 표시용. 용량은 처리대상 인원으로 등록업체가 계산하고 설치신고·준공검사를 받는다.' : '정화조를 놓을 빈 자리를 못 찾았다. 집이나 주차 위치를 옮길 것.') : '오수는 공공하수관에 연결. 연결 위치와 깊이는 시·군 하수과 확인.', '빗물과 오수는 관을 따로 둔다. 빗물이 이웃 땅으로 흐르지 않게 한다.', G.well ? '지하수 관정은 정화조에서 최대한 멀리, 물이 흘러오는 위쪽에 둔다. 신고와 수질검사 필요.' : '', G.road ? '' : '접한 도로가 입력되지 않았다. 도로가 없으면 허가가 안 날 수 있다.', `대지 경사 ${s0.slopePct || 0}%(입력값). 방향과 높이는 현황측량으로 확인.`, '공사 전에 경계복원측량을 하고 말뚝 위치로 이 도면을 다시 맞춘다.'].filter(Boolean);
   return sheet({ id: 'site-plan', no: 'A-101', title: '배치도', scale, project: p, body: s, notes });
 }
@@ -163,7 +171,7 @@ const hitSeg = (a, b, r) => { let n = 0; for (let i = 0; i <= 24; i++) { const x
 /** rest=다른 분야 도면(목록표에 넣는다) */
 export function sheets(p, d, rest = []) {
   if (!d.footprint.length) return [];
-  const own = [cover(p, d), null, outline(p, d), ...measure(p, d), layout(p, d)];
+  const own = [cover(p, d), null, outline(p, d), ...unitSheets(p, d), ...measure(p, d), layout(p, d)];
   own[1] = index(p, [...own.map(s => s || { no: 'A-002', title: '도면 목록표', scale: '' }), ...rest]);
   return own;
 }

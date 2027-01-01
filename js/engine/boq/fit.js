@@ -24,7 +24,7 @@ export function envelopeItems(m, add) {
     const glass = /유리|폴딩|미서기|창/.test(g.style), util = !glass && m.extDoors.length > 1 && g.list.every(o => /다용도|보일러|창고/.test(o.room || ''));
     add('extdoor-' + g.key, S, '문', `${util ? '외부 단열문' : g.style} ${g.w}×${g.h}`, glass ? '시스템도어 로이 삼중' : '단열도어, 우레탄 충전, 도어록 별도', '개', g.n, { price: glass ? Math.round(620000 * g.area) : util ? 520000 : 1450000, labor: 180000, where: W, lead: 21, tip: '열관류율(숫자가 낮을수록 따뜻함) 시험성적서를 달라고 해.', f: g.where });
   }
-  add('doorlock', S, '문', '디지털 도어록', '푸시풀형, 비상 열쇠 포함', '개', m.extDoors.length, { price: 230000, labor: 50000, where: '온라인', lead: 3, f: `바깥문 ${m.extDoors.length}개` });
+  add('doorlock', S, '문', '디지털 도어록', '푸시풀형, 비상 열쇠 포함', '개', m.locks ?? m.extDoors.length, { price: 230000, labor: 50000, where: '온라인', lead: 3, f: m.cx ? `집 ${m.locks}채에 하나씩` : `바깥문 ${m.extDoors.length}개` });
   const op = m.openPeri, no = m.windows.length + m.extDoors.length;
   add('win-screen', S, G, '방충망', '창 세트 외 추가·교체분', '개', m.windows.filter(o => !/고정|픽스/.test(o.style)).length, { price: 38000, labor: 5000, where: W, lead: 21, tip: '창 견적에 이미 들어있으면 0원으로 고쳐.', f: '열리는 창 수' });
   add('win-foam', S, G, '창 둘레 우레탄폼', '저발포(창호용) 750ml', 'm', op, { waste: 10, per: 9, ou: '캔', price: 11500, labor: 1500, where: '철물점', lead: 1, tip: '일반 폼은 부풀어 창틀을 휘게 한다. 꼭 저발포로.', f: `창·문 ${no}개 둘레 ${num(op)}m` });
@@ -34,9 +34,9 @@ export function envelopeItems(m, add) {
   add('win-caulk', S, G, '외부 코킹', '변성실리콘 비오염 500ml', 'm', op, { waste: 15, per: 7, ou: '개', price: 8500, labor: 3500, where: '철물점', lead: 1, tip: '외벽엔 욕실용 실리콘 말고 변성실리콘. 백업재(스펀지 끈)를 먼저 넣어.', f: `창·문 둘레 ${num(op)}m` });
 
   // 단열
-  const I = 'insul', D = '단열', IW = '단열재상', inner = m.q.extWallNet, ext = m.skin,  stud = m.wood || m.steel, layers = systemLayers(m.sys, m.site.climate), ri = roofInsul(m.sys, m.site.climate), eps = layers.find(l => /EPS|비드법/.test(l[0]));
+  const I = 'insul', D = '단열', IW = '단열재상', inner = m.q.extWallNet, ext = m.skin,  stud = m.wood || m.steel, layers = systemLayers(m.sys, m.site.climate), ri = roofInsul(m.sys, m.site.climate), eps = layers.find(l => /EPS|비드법/.test(l[0])), safe = m.cx && m.rc; // 여러 집·가게: 불에 잘 안 타는(준불연) 단열재로 본다. energy.js defaultLayers 와 같은 규칙
   if (stud) add('ins-wall-gw', I, D, '외벽 글라스울', 'R21 HD급 140mm, 16인치 폭', '㎡', inner, { waste: 5, per: 5.1, ou: '팩', price: 52000, labor: 4500, where: IW, lead: 5, tip: '구겨 넣으면 성능이 뚝. 스터드 사이에 꽉 차되 눌리지 않게.', f: `외벽(창 빼고 박공 더함) ${num(inner)}㎡` });
-  if (eps) add('ins-wall-eps', I, D, '외벽 바깥 단열재', `비드법 2종(회색) ${eps[1]}T`, '㎡', ext, { waste: 10, per: 1.08, ou: '장(0.6×1.8)', price: Math.round(eps[1] * 118 / 100) * 100, labor: stud ? 7000 : 9500, where: IW, lead: 5, tip: '흰색(1종)과 회색(2종)은 다른 물건. 도면에 가등급이면 회색. 필요한 두께는 단열 검토 화면에서 확인.', f: `외벽(모서리·밑단 더함) ${num(ext)}㎡, 벽 구성표 두께 ${eps[1]}mm` });
+  if (eps) add('ins-wall-eps', I, D, '외벽 바깥 단열재', safe ? `준불연 단열재 ${eps[1]}T(열전도율 0.022 이하)` : `비드법 2종(회색) ${eps[1]}T`, '㎡', ext, { waste: 10, per: 1.08, ou: '장(0.6×1.8)', price: Math.round(eps[1] * (safe ? 225 : 118) / 100) * 100, labor: stud ? 7000 : 9500, where: IW, lead: 5, tip: safe ? '여러 집이 사는 건물은 바깥 단열재도 불에 잘 안 타야 해. 시험성적서와 현장 포장지를 맞춰 봐.' : '흰색(1종)과 회색(2종)은 다른 물건. 도면에 가등급이면 회색. 필요한 두께는 단열 검토 화면에서 확인.', f: `외벽(모서리·밑단 더함) ${num(ext)}㎡, 벽 구성표 두께 ${eps[1]}mm` });
   add('ins-fix', I, D, '단열재 고정 앙카·접착제', stud ? '와셔 스크류' : '단열재 전용 앙카+본드', '㎡', ext, { waste: 5, per: 10, ou: '봉지(10㎡분)', price: 14000, where: IW, lead: 3, f: `외벽 ${num(ext)}㎡, 6개/㎡` });
   const roofIn = sum(m.pitched, r => sum(r.rects, q => q.w * q.h) / 1e6 * Math.hypot(1, r.pitch)) + m.flatArea;
   if (stud) add('ins-roof-gw', I, D, '지붕 글라스울', 'R37 235mm, 16인치 폭', '㎡', roofIn, { waste: 5, per: 3.3, ou: '팩', price: 56000, labor: 5500, where: IW, lead: 5, tip: '단열재 위로 공기길 3cm 이상 남겨. 배플(공기길 판) 먼저.', f: `벽 안쪽 지붕 경사면 ${num(roofIn)}㎡(처마 제외)` });
@@ -84,32 +84,32 @@ export function envelopeItems(m, add) {
 // 방별 전기 기준 [콘센트(2구), 스위치, 등, LAN/TV] — 배치 도면이 나오기 전 추정
 const EL = { living: [5, 2, 6, 2], kitchen: [6, 1, 4, 0], bed: [4, 1, 1, 1], master: [4, 2, 2, 1], bath: [1, 1, 2, 0], entry: [1, 1, 1, 0], hall: [1, 2, 2, 0], dress: [1, 1, 1, 0], utility: [3, 1, 1, 0], study: [4, 1, 1, 1], stairs: [1, 2, 2, 0], lift: [0, 0, 0, 0], storage: [1, 1, 1, 0], boiler: [2, 1, 1, 0], etc: [2, 1, 1, 0] };
 export function mepItems(m, add) {
-  const S = 'mep', G = '전기', W = '전기자재상', cnt = i => sum(m.rooms, r => (EL[r.type] || EL.etc)[i]), out = cnt(0) + 2, sw = cnt(1), li = cnt(2), lan = cnt(3), pts = out + sw + li, heat = m.fin.heating || '';
-  const elec = /전기보일러|전기/.test(heat), hp = /히트펌프|지열/.test(heat), oil = /기름|등유/.test(heat), gas = !elec && !hp && !oil, circ = Math.ceil(out / 8) + Math.ceil(li / 12) + 4 + (elec || hp ? 1 : 0);
-  const pipe = pts * 6 + circ * 6, wire = pipe * 3 * 1.05, w25 = wire * 0.7, w15 = wire * 0.3;
-  add('el-panel', S, G, '세대 분전반', `매입형 ${circ + 4}회로, 주차단기 50A`, '면', 1, { price: 260000, labor: 280000, where: W, lead: 5, tip: '여유 회로 4개 이상. 나중에 에어컨·전기차 붙일 자리.', f: `콘센트 ${Math.ceil(out / 8)}+전등 ${Math.ceil(li / 12)}+주방·세탁·에어컨·보일러 등 ${circ - Math.ceil(out / 8) - Math.ceil(li / 12)}=${circ}회로, 예비 4` });
-  add('el-breaker', S, G, '누전차단기', '20A/30A, 30mA', '개', circ, { price: 13500, where: W, lead: 2, f: `회로 ${circ}개마다 1개` });
-  add('el-cd', S, G, '전선관', m.heavy ? '난연 CD관 16mm' : '난연 CD/플렉시블 16mm', 'm', pipe, { waste: 10, per: 100, ou: '롤(100m)', price: 32000, labor: 2600, where: W, lead: 2, tip: '방마다 빈 관 하나 더. 나중에 벽 안 뜯어도 된다.', f: `기구 ${pts}곳×6m+회로 ${circ}×6m=${num(pipe)}m` });
+  const S = 'mep', G = '전기', W = '전기자재상', cnt = i => sum(m.rooms, r => (EL[r.type] || EL.etc)[i]), U = m.units || 1, out = cnt(0) + 2 * U, sw = cnt(1), li = cnt(2), lan = cnt(3), pts = out + sw + li, heat = m.fin.heating || '';
+  const elec = /전기보일러|전기/.test(heat), hp = /히트펌프|지열/.test(heat), oil = /기름|등유/.test(heat), gas = !elec && !hp && !oil, circ = Math.ceil(out / U / 8) + Math.ceil(li / U / 12) + 4 + (elec || hp ? 1 : 0);
+  const many = U > 1 ? ` (집 ${U}채에 하나씩)` : '', pipe = pts * 6 + circ * 6 * U, wire = pipe * 3 * 1.05, w25 = wire * 0.7, w15 = wire * 0.3;
+  add('el-panel', S, G, '세대 분전반', `매입형 ${circ + 4}회로, 주차단기 50A`, '면', U, { price: 260000, labor: 280000, where: W, lead: 5, tip: '여유 회로 4개 이상. 나중에 에어컨·전기차 붙일 자리.', f: `콘센트 ${Math.ceil(out / U / 8)}+전등 ${Math.ceil(li / U / 12)}+주방·세탁·에어컨·보일러 등 ${circ - Math.ceil(out / U / 8) - Math.ceil(li / U / 12)}=${circ}회로, 예비 4${many}` });
+  add('el-breaker', S, G, '누전차단기', '20A/30A, 30mA', '개', circ * U, { price: 13500, where: W, lead: 2, f: `회로 ${circ * U}개마다 1개` });
+  add('el-cd', S, G, '전선관', m.heavy ? '난연 CD관 16mm' : '난연 CD/플렉시블 16mm', 'm', pipe, { waste: 10, per: 100, ou: '롤(100m)', price: 32000, labor: 2600, where: W, lead: 2, tip: '방마다 빈 관 하나 더. 나중에 벽 안 뜯어도 된다.', f: `기구 ${pts}곳×6m+회로 ${circ * U}×6m=${num(pipe)}m` });
   add('el-wire25', S, G, '전선 2.5SQ', 'HFIX 3색(전원·중성·접지)', 'm', w25, { waste: 5, per: 300, ou: '롤(300m)', price: 175000, labor: 450, where: W, lead: 2, tip: '콘센트용. 접지선(초록)까지 세 가닥.', f: `전선관 ${num(pipe)}m×3가닥×여유 1.05의 70%` });
   add('el-wire15', S, G, '전선 1.5SQ', 'HFIX', 'm', w15, { waste: 5, per: 300, ou: '롤(300m)', price: 112000, labor: 400, where: W, lead: 2, tip: '전등용. 콘센트에 쓰면 과열 위험.', f: `나머지 30%` });
-  add('el-wire4', S, G, '전선 4~6SQ', '인덕션·에어컨 전용', 'm', 60 + 20 * m.n + (elec || hp ? 40 : 0), { waste: 5, per: 100, ou: '롤(100m)', price: 185000, labor: 700, where: W, lead: 2, f: '주방·실외기 전용 회로 길이 가정' });
+  add('el-wire4', S, G, '전선 4~6SQ', '인덕션·에어컨 전용', 'm', 60 * U + 20 * m.n + (elec || hp ? 40 * U : 0), { waste: 5, per: 100, ou: '롤(100m)', price: 185000, labor: 700, where: W, lead: 2, f: '주방·실외기 전용 회로 길이 가정' });
   add('el-box', S, G, '매입 박스', '스위치·콘센트·8각', '개', pts, { waste: 5, price: 900, labor: 9000, where: W, lead: 2, f: `콘센트 ${out}+스위치 ${sw}+등 ${li}` });
-  add('el-outlet', S, G, '콘센트', '2구 접지형, 물 쓰는 곳은 방우형', '개', out, { price: 4800, labor: 9000, where: W, lead: 2, tip: '침대 양옆, 식탁 옆, 현관, 외부까지 생활 동선을 그려보고 늘려.', f: `방별 기준 합계 ${out - 2}+외부 2` });
+  add('el-outlet', S, G, '콘센트', '2구 접지형, 물 쓰는 곳은 방우형', '개', out, { price: 4800, labor: 9000, where: W, lead: 2, tip: '침대 양옆, 식탁 옆, 현관, 외부까지 생활 동선을 그려보고 늘려.', f: `방별 기준 합계 ${out - 2 * U}+외부 ${2 * U}` });
   add('el-switch', S, G, '스위치', '1~3구, 층계는 3로', '개', sw, { price: 6200, labor: 8000, where: W, lead: 2, f: '방 종류별 기준 합계' });
   add('el-light', S, G, 'LED 조명', '매입등·방등 KS/KC', '개', li, { price: 34000, labor: 16000, where: '온라인', lead: 4, tip: '거실·침실은 전구색(3000K), 주방은 주백색(4000K).', f: '방 종류별 기준 합계' });
-  add('el-lan', S, G, '통신선·단자', 'CAT6 305m, 단자·허브함 포함', 'm', lan * 20 + 30, { waste: 5, per: 305, ou: '롤', price: 145000, labor: 900, where: W, lead: 3, f: `단자 ${lan}곳×20m+인입 30m` });
+  add('el-lan', S, G, '통신선·단자', 'CAT6 305m, 단자·허브함 포함', 'm', lan * 20 + 30 * U, { waste: 5, per: 305, ou: '롤', price: 145000, labor: 900, where: W, lead: 3, f: `단자 ${lan}곳×20m+인입 ${30 * U}m` });
   add('el-lanout', S, G, 'LAN·TV 수구', 'CAT6', '개', lan, { price: 9500, labor: 12000, where: W, lead: 3 });
   add('el-smoke', S, G, '단독경보형 감지기', '연기식, 10년 배터리', '개', m.rooms.filter(r => !['bath', 'dress', 'storage', 'void', 'lift'].includes(r.type)).length, { price: 12500, labor: 5000, where: '온라인', lead: 3, tip: '신축 주택은 소화기와 감지기 설치가 의무. 방마다 하나씩.', f: '욕실·드레스룸·창고 뺀 방마다 1개' });
   add('el-ground', S, G, '접지 공사', '접지봉 1.8m, GV 16SQ', '식', 1, { price: 95000, labor: 180000, where: W, lead: 2, tip: '기초 되메우기 전에 묻어.' });
-  add('el-service', S, G, '한전 인입·계량기함', '계약전력 ' + (elec || hp ? '10' : '5') + 'kW 가정, 불입금·검사 별도 확인', '식', 1, { price: elec || hp ? 1100000 : 650000, labor: 550000, where: '전기공사업체', lead: 21, tip: '면허업체만 가능. 전봇대가 멀면 비용이 크게 뛴다.' });
+  if (!m.cx) add('el-service', S, G, '한전 인입·계량기함', '계약전력 ' + (elec || hp ? '10' : '5') + 'kW 가정, 불입금·검사 별도 확인', '식', 1, { price: elec || hp ? 1100000 : 650000, labor: 550000, where: '전기공사업체', lead: 21, tip: '면허업체만 가능. 전봇대가 멀면 비용이 크게 뛴다.' });
   add('el-ac', S, G, '에어컨 매립배관', '동관 6.35/9.52+드레인', '곳', m.by('living', 'bed', 'master', 'study').length, { price: 135000, labor: 130000, where: '온라인', lead: 4, tip: '석고보드 치기 전에. 배수관 기울기 확인.', f: '거실·침실마다 1곳' });
   add('el-fan', S, '환기', '욕실·다용도실 환풍기', '역류방지 댐퍼, Ø100 배관 포함', '개', m.wets.filter(r => r.type !== 'boiler').length, { price: 78000, labor: 45000, where: '온라인', lead: 3, f: `물 쓰는 방 ${m.wets.filter(r => r.type !== 'boiler').length}곳` });
-  add('el-erv', S, '환기', '열회수 환기장치', '150~250㎥/h, 배관·디퓨저', '식', 1, { price: 1900000, labor: 900000, where: '환기설비업체', lead: 14, tip: '기밀을 잘한 집일수록 필요. 필터 값도 확인. 안 쓸 거면 단가 0원으로.' });
+  add('el-erv', S, '환기', '열회수 환기장치', '150~250㎥/h, 배관·디퓨저', '식', U, { price: 1900000, labor: 900000, where: '환기설비업체', lead: 14, tip: '기밀을 잘한 집일수록 필요. 필터 값도 확인. 안 쓸 거면 단가 0원으로.' });
   // 설비
-  const P = '급배수', PW = '배관자재상', nb = m.baths.length, nu = m.by('utility').length, nk = Math.max(1, m.by('kitchen').length), wp = nb * 3 + nk + nu * 2 + 1, hot = nb * 2 + nk + nu, run = wp * 9 + 25 * (m.n - 1), hrun = hot * 9 + 20 * (m.n - 1), low = m.wets.filter(r => r.type !== 'boiler').length + nk;
+  const P = '급배수', PW = '배관자재상', nb = m.baths.length, nu = m.by('utility').length, nk = Math.max(U, m.by('kitchen').length), wp = nb * 3 + nk + nu * 2 + 1, hot = nb * 2 + nk + nu, run = wp * 9 + (m.riser ?? 25 * (m.n - 1)), hrun = hot * 9 + (m.riser ?? 20 * (m.n - 1)), low = m.wets.filter(r => r.type !== 'boiler').length + nk;
   add('pl-cold', S, P, '급수관(찬물)', 'PB/XL 15A, 연결부속 포함', 'm', run, { waste: 5, per: 50, ou: '롤(50m)', price: 68000, labor: 4200, where: PW, lead: 2, tip: '벽 속에 이음매를 두지 마. 분배기에서 한 줄로.', f: `수도 꼭지점 ${wp}곳×9m${m.n > 1 ? '+층간' : ''}=${num(run)}m` });
   add('pl-hot', S, P, '급탕관(더운물)', 'PB/XL 15A+보온재', 'm', hrun, { waste: 5, per: 50, ou: '롤(50m)', price: 78000, labor: 4500, where: PW, lead: 2, f: `더운물 ${hot}곳×9m=${num(hrun)}m` });
-  add('pl-manifold', S, P, '급수·급탕 분배기', `황동 ${Math.max(wp, 6)}구`, '세트', 1, { price: 190000, labor: 110000, where: PW, lead: 3 });
+  add('pl-manifold', S, P, '급수·급탕 분배기', `황동 ${Math.max(Math.ceil(wp / U), 6)}구`, '세트', U, { price: 190000, labor: 110000, where: PW, lead: 3 });
   add('pl-fit', S, P, '벽붙이 엘보·부속', '15A 수도꼭지 소켓', '개', wp + hot, { waste: 5, price: 5500, labor: 7000, where: PW, lead: 2, f: `찬물 ${wp}+더운물 ${hot}` });
   add('pl-pvc100', S, P, '오수관', 'PVC VG1 Ø100', 'm', nb * 5 + 12 + 3 * (m.n - 1), { waste: 5, per: 4, ou: '본(4m)', price: 25000, labor: 12000, where: PW, lead: 2, tip: '기울기 1/100~1/50. 너무 급하면 물만 빠지고 찌꺼기가 남는다.', f: `욕실 ${nb}곳×5m+외부 연결 12m` });
   add('pl-pvc75', S, P, '배수관', 'PVC VG1 Ø50~75', 'm', low * 6 + 8, { waste: 5, per: 4, ou: '본(4m)', price: 14500, labor: 10000, where: PW, lead: 2, f: `배수 있는 곳 ${low}×6m+8m` });
@@ -117,14 +117,14 @@ export function mepItems(m, add) {
   add('pl-vent', S, P, '통기관', 'PVC Ø75, 지붕·외벽 배출', 'm', 7 + 3 * m.n, { waste: 5, per: 4, ou: '본(4m)', price: 14500, labor: 9000, where: PW, lead: 2, tip: '없으면 물 내릴 때 꾸룩거리고 하수 냄새가 올라온다.', f: `수직·수평 ${7 + 3 * m.n}m` });
   add('pl-drain', S, P, '바닥 배수구(트랩)', '스테인리스 100각, 냄새 차단', '개', nb * 2 + nu + m.by('boiler').length, { price: 24000, labor: 18000, where: PW, lead: 2, f: `욕실 ${nb}×2+다용도실 ${nu}+보일러실 ${m.by('boiler').length}` });
   add('pl-insul', S, P, '배관 보온재', '발포 PE 15A용', 'm', run + hrun, { waste: 5, per: 2, ou: '본(2m)', price: 1300, labor: 500, where: PW, lead: 2, f: `급수 ${num(run)}+급탕 ${num(hrun)}m` });
-  const H = '난방', hf = m.heatFloor, HM = heatModel(m.project, m.d), per = HM.map(h => h.loops.length), loops = per.reduce((a, b) => a + b, 0), hl = HM.flatMap(h => h.loops).reduce((s, l) => s + l.len, 0) / 1000; // 난방 도면 M-103과 같은 계산
-  add('ht-pipe', S, H, '온수난방관', 'PE-Xa/PE-RT 15A, 간격 20cm', 'm', hl, { waste: 5, per: 200, ou: '롤(200m)', price: 118000, labor: 1100, where: PW, lead: 3, tip: '한 구역 80m 안쪽으로. 몰탈 덮기 전 수압시험 사진 필수.', f: `난방 도면 M-103의 ${loops}개 회로 길이 합(분배기 왕복 포함)=${num(hl)}m` });
-  add('ht-manifold', S, H, '온수분배기', `${per.join('구+')}구, 유량계·자동밸브`, '세트', per.length, { price: 210000 + Math.round(32000 * loops / (per.length || 1)), labor: 160000, where: PW, lead: 5, f: `난방 도면 M-103 회로 ${loops}개(한 회로 80m 이하), 층마다 1세트` });
+  const H = '난방', hf = m.heatFloor, HM = m.loops ? null : heatModel(m.project, m.d), per = m.perUnit || HM.map(h => h.loops.length), loops = per.reduce((a, b) => a + b, 0), hl = m.loops ? m.loops.reduce((s, l) => s + l.len, 0) / 1000 : HM.flatMap(h => h.loops).reduce((s, l) => s + l.len, 0) / 1000; // 난방 도면 M-103과 같은 계산
+  add('ht-pipe', S, H, '온수난방관', 'PE-Xa/PE-RT 15A, 간격 20cm', 'm', hl, { waste: 5, per: 200, ou: '롤(200m)', price: 118000, labor: 1100, where: PW, lead: 3, tip: '한 구역 80m 안쪽으로. 몰탈 덮기 전 수압시험 사진 필수.', f: m.cx ? `집 안 ${loops}개 회로 길이 합(집마다 분배기, 왕복 포함)=${num(hl)}m. 가게·공용은 뺌` : `난방 도면 M-103의 ${loops}개 회로 길이 합(분배기 왕복 포함)=${num(hl)}m` });
+  add('ht-manifold', S, H, '온수분배기', `${m.cx ? [...new Set(per)].sort((a, b) => a - b).join('·') : per.join('구+')}구, 유량계·자동밸브`, '세트', per.length, { price: 210000 + Math.round(32000 * loops / (per.length || 1)), labor: 160000, where: PW, lead: 5, f: `난방 도면 M-103 회로 ${loops}개(한 회로 80m 이하), ${m.cx ? '집마다 층마다' : '층마다'} 1세트` });
   add('ht-clip', S, H, '난방관 고정핀·메쉬', '와이어메쉬 #8 150×150', '㎡', hf, { waste: 10, per: 3.24, ou: '장(1.8×1.8)', price: 9500, labor: 2500, where: '건재상', lead: 2, f: `${num(hf)}㎡` });
   add('ht-thermo', S, H, '방별 온도조절기', '유선/무선', '개', m.by('living', 'bed', 'master', 'study').length, { price: 62000, labor: 20000, where: PW, lead: 4 });
-  add('ht-boiler', S, H, hp ? '히트펌프(온수난방)' : elec ? '전기보일러' : oil ? '기름보일러' : '가스보일러(콘덴싱)', hp ? '공기열 9~12kW, 축열탱크' : elec ? '15~20kW' : `${m.gross > 130 ? '30,000' : '20,000'}kcal/h급, 친환경 1종`, '대', 1, { price: hp ? 8500000 : elec ? 1150000 : oil ? 980000 : 920000, labor: hp ? 1500000 : 320000, where: hp ? '냉난방설비업체' : '보일러대리점', lead: hp ? 30 : 5, tip: gas ? '가스 연결은 자격자만. 일산화탄소 경보기 같이 설치.' : '용량은 난방부하 계산 후 확정.', f: '용량은 연면적 기준 가정, 난방부하로 확인' });
-  if (gas) { add('ht-gas', S, H, '가스 배관·계량기', 'LPG 용기 2개/도시가스 인입 별도', '식', 1, { price: 480000, labor: 550000, where: '가스시공업체', lead: 10, tip: '가스는 면허업체만. 도시가스 인입비는 거리로 달라지니 도시가스사에 문의.' }); add('ht-co', S, H, '일산화탄소 경보기', 'KFI 인증', '개', 1, { price: 42000, where: '온라인', lead: 3 }); }
-  if (oil) add('ht-tank', S, H, '기름탱크', '400L, 방유턱', '개', 1, { price: 330000, labor: 120000, where: '보일러대리점', lead: 5 });
+  add('ht-boiler', S, H, hp ? '히트펌프(온수난방)' : elec ? '전기보일러' : oil ? '기름보일러' : '가스보일러(콘덴싱)', hp ? '공기열 9~12kW, 축열탱크' : elec ? '15~20kW' : `${m.gross / U > 130 ? '30,000' : '20,000'}kcal/h급, 친환경 1종`, '대', U, { price: hp ? 8500000 : elec ? 1150000 : oil ? 980000 : 920000, labor: hp ? 1500000 : 320000, where: hp ? '냉난방설비업체' : '보일러대리점', lead: hp ? 30 : 5, tip: gas ? '가스 연결은 자격자만. 일산화탄소 경보기 같이 설치.' : '용량은 난방부하 계산 후 확정.', f: '용량은 연면적 기준 가정, 난방부하로 확인' + many });
+  if (gas) { add('ht-gas', S, H, '가스 배관·계량기', m.cx ? '집마다 계량기, 도시가스 인입 별도' : 'LPG 용기 2개/도시가스 인입 별도', '식', U, { price: 480000, labor: 550000, where: '가스시공업체', lead: 10, tip: '가스는 면허업체만. 도시가스 인입비는 거리로 달라지니 도시가스사에 문의.' }); add('ht-co', S, H, '일산화탄소 경보기', 'KFI 인증', '개', U, { price: 42000, where: '온라인', lead: 3 }); }
+  if (oil) add('ht-tank', S, H, '기름탱크', '400L, 방유턱', '개', U, { price: 330000, labor: 120000, where: '보일러대리점', lead: 5 });
   // 위생도기
   const B = '위생기구', BW = '위생도기상';
   add('sn-toilet', 'finish', B, '양변기', '원피스/투피스, 절수 1등급', '개', nb, { price: 240000, labor: 75000, where: BW, lead: 5, tip: '벽에서 배수구 중심까지 거리(보통 30cm)를 재고 주문.', f: `욕실 ${nb}곳` });
@@ -162,12 +162,12 @@ export function interiorItems(m, add) {
   add('tl-bathwall', X, T, '욕실 벽타일', '도기질 300×600', '㎡', m.bathWall, { waste: 8, per: 1.44, ou: '박스', price: 30000, labor: 38000, where: TW, lead: 5, tip: '같은 생산번호로 한 번에. 남은 1박스는 보관.', f: `욕실 ${m.baths.length}곳 벽 ${num(m.bathWall)}㎡(문·창 뺌)` });
   add('tl-bathfloor', X, T, '욕실 바닥타일', '자기질 300각 미끄럼방지', '㎡', bf, { waste: 10, per: 1.44, ou: '박스', price: 33000, labor: 42000, where: TW, lead: 5, tip: '벽타일을 바닥에 쓰면 깨지고 미끄럽다.', f: `욕실 안목 바닥 ${num(bf)}㎡` });
   add('tl-utility', X, T, '현관·다용도실 바닥타일', '포세린 600각/300각', '㎡', entry + uf, { waste: 10, per: 1.44, ou: '박스', price: 36000, labor: 42000, where: TW, lead: 5, f: `현관 ${num(entry)}㎡+다용도·보일러실 ${num(uf)}㎡` });
-  const kw = m.kitchen ? Math.min(3.6, Math.max(m.kitchen.nw, m.kitchen.nh)) : 0;
+  const nk = m.kitchens ? m.units : m.kitchen ? 1 : 0, kw = m.kitchens ? sum(m.kitchens, v => v) : m.kitchen ? Math.min(3.6, Math.max(m.kitchen.nw, m.kitchen.nh)) : 0;
   add('tl-kitchen', X, T, '주방 벽타일', '상판 위 60cm', '㎡', kw * 0.7, { waste: 12, per: 1, ou: '박스', price: 32000, labor: 45000, where: TW, lead: 5, f: `싱크 ${num(kw)}m×0.7m` });
   const ta = m.bathWall + wf + entry + kw * 0.7;
   add('tl-bond', X, T, '타일 접착제', '압착시멘트/에폭시 20kg', '㎡', ta, { waste: 5, per: 4.5, ou: '포', price: 14500, where: TW, lead: 2, f: `타일 ${num(ta)}㎡÷4.5㎡/포` });
   add('tl-grout', X, T, '줄눈재·코너비드', '항균 줄눈 3kg', '㎡', ta, { waste: 5, per: 8, ou: '봉지', price: 11000, labor: 1500, where: TW, lead: 2, f: `타일 ${num(ta)}㎡÷8㎡` });
-  add('tl-silicone', X, T, '바이오 실리콘', '욕실·주방용 270ml', '개', m.baths.length * 4 + 4, { price: 5200, labor: 6000, where: '철물점', lead: 1, f: `욕실 ${m.baths.length}×4+주방 4` });
+  add('tl-silicone', X, T, '바이오 실리콘', '욕실·주방용 270ml', '개', m.baths.length * 4 + 4 * (m.units || 1), { price: 5200, labor: 6000, where: '철물점', lead: 1, f: `욕실 ${m.baths.length}×4+주방 ${4 * (m.units || 1)}` });
   add('bath-ceil', X, T, '욕실 천장재', 'SMC/ABS 평천장, 점검구', '㎡', bf, { waste: 10, price: 32000, labor: 24000, where: BATH, lead: 5, f: `욕실 ${num(bf)}㎡` });
   const floor = m.fin.floor || '강마루', ff = m.dryFloor, FT = /타일|포세린|폴리싱/.test(floor) ? { s: '포세린 600×600', per: 1.44, ou: '박스', p: 42000, l: 45000, w: 8 } : /장판|비닐|PVC/i.test(floor) ? { s: '4.5T 폭 1.83m', per: 1.83, ou: 'm', p: 27000, l: 7000, w: 10 } : /원목/.test(floor) ? { s: '원목 온돌마루 14T', per: 3.3, ou: '평', p: 260000, l: 18000, w: 8 } : /강화/.test(floor) ? { s: '8T 클릭형', per: 3.3, ou: '평', p: 72000, l: 9000, w: 8 } : { s: '7.5T, 접착형', per: 3.3, ou: '평', p: 98000, l: 14000, w: 8 };
   add('fn-floor', X, '바닥', '바닥재 ' + floor, FT.s, '㎡', ff, { waste: FT.w, per: FT.per, ou: FT.ou, price: FT.p, labor: FT.l, where: '바닥재상', lead: 5, tip: '바닥 습기 4.5% 이하인지 재고 깔아. 덜 마르면 들뜬다.', f: `방·거실·주방·복도 안목 바닥 ${num(ff)}㎡` });
@@ -183,10 +183,10 @@ export function interiorItems(m, add) {
   add('door-handle', X, '내부 문', '문 손잡이·스토퍼', '레버형, 욕실은 잠금형', '개', m.inDoors.filter(o => !/중문/.test(o.style)).length, { price: 19000, labor: 8000, where: '온라인', lead: 3, f: '중문 뺀 내부 문 수' });
   // 가구
   const K = '가구', KW = '가구공장';
-  add('kc-sink', X, K, '싱크대·상부장', `인조대리석 상판, 길이 ${num(kw)}m`, 'm', kw, { price: 720000, labor: 110000, where: KW, lead: 21, tip: '타일·전기·배수 위치 확정 전에 도면을 먼저 받아.', f: `주방 긴 벽(최대 3.6m)=${num(kw)}m` });
-  add('kc-faucet', X, K, '싱크 수전', '거위목/인출형', '개', m.kitchen ? 1 : 0, { price: 125000, labor: 25000, where: BATH, lead: 3 });
-  add('kc-hood', X, K, '주방 후드', '침니형, 외부 배출', '대', m.kitchen ? 1 : 0, { price: 230000, labor: 60000, where: '온라인', lead: 5 });
-  add('kc-cooktop', X, K, '인덕션/가스레인지', '3구 빌트인', '대', m.kitchen ? 1 : 0, { price: 480000, labor: 40000, where: '온라인', lead: 5 });
+  add('kc-sink', X, K, '싱크대·상부장', `인조대리석 상판, 길이 ${num(kw)}m`, 'm', kw, { price: 720000, labor: 110000, where: KW, lead: 21, tip: '타일·전기·배수 위치 확정 전에 도면을 먼저 받아.', f: m.kitchens ? `집 ${m.units}채 주방 긴 벽(하나에 최대 3.6m) 합=${num(kw)}m` : `주방 긴 벽(최대 3.6m)=${num(kw)}m` });
+  add('kc-faucet', X, K, '싱크 수전', '거위목/인출형', '개', nk, { price: 125000, labor: 25000, where: BATH, lead: 3 });
+  add('kc-hood', X, K, '주방 후드', '침니형, 외부 배출', '대', nk, { price: 230000, labor: 60000, where: '온라인', lead: 5 });
+  add('kc-cooktop', X, K, '인덕션/가스레인지', '3구 빌트인', '대', nk, { price: 480000, labor: 40000, where: '온라인', lead: 5 });
   const br = m.by('bed', 'master', 'study');
   add('fu-shoes', X, K, '신발장', '높이 2.3m', 'm', m.by('entry').length * 1.2, { price: 310000, labor: 50000, where: KW, lead: 21, f: '현관마다 1.2m 가정' });
   add('fu-closet', X, K, '붙박이장', '높이 2.3m, 깊이 60cm', 'm', br.filter(r => r.type !== 'study').length * 1.8, { price: 330000, labor: 45000, where: KW, lead: 21, tip: '급하지 않다. 입주하고 해도 되는 품목.', f: `침실 ${br.filter(r => r.type !== 'study').length}곳×1.8m 가정` });
@@ -198,7 +198,7 @@ export function interiorItems(m, add) {
 export function outsideItems(m, add) {
   const S = 'civil', G = '외부', W = '건재상', per = sum(m.d.edges, e => e.len) / 1000, s = m.site, free = Math.max(0, m.d.areas.site - m.d.areas.building), well = /지하수|관정/.test(s.water || ''), septic = /정화조|오수/.test(s.sewer || '');
   const flow = m.persons * 0.2;
-  if (septic) { add('cv-septic', S, '오수', flow > 2 ? '오수처리시설' : '정화조', `${Math.max(5, Math.ceil(m.persons / 5) * 5)}인용 가정, FRP`, '기', 1, { price: flow > 2 ? 5200000 : 1300000, labor: 1500000, where: '정화조업체', lead: 14, tip: '등록업체만 설치. 하수처리구역 밖은 하루 오수가 2㎥를 넘으면 정화조 대신 오수처리시설. 용량은 군청 환경과 기준으로 확정.', f: `${m.persons}명(침실+1)×하루 0.2㎥ 가정=${num(flow)}㎥` });
+  if (septic) { add('cv-septic', S, '오수', flow > 2 ? '오수처리시설' : '정화조', `${Math.max(5, Math.ceil(m.persons / 5) * 5)}인용 가정, FRP`, '기', 1, { price: flow > 2 ? 5200000 + (m.cx ? Math.round((flow - 2) * 9) * 100000 : 0) : 1300000, labor: 1500000, where: '정화조업체', lead: 14, tip: '등록업체만 설치. 하수처리구역 밖은 하루 오수가 2㎥를 넘으면 정화조 대신 오수처리시설. 용량은 군청 환경과 기준으로 확정.', f: `${m.persons}명(${m.cx ? '집마다 침실+1, 가게 10㎡에 1명' : '침실+1'})×하루 0.2㎥ 가정=${num(flow)}㎥` });
     add('cv-septicbase', S, '오수', '정화조 바닥 콘크리트·모래', '레미콘 1.5㎥+모래', '식', 1, { price: 420000, labor: 250000, where: '정화조업체', lead: 14 }); }
   else add('cv-sewer', S, '오수', '공공하수도 연결', '배수설비 설치 신고, 도로 굴착 별도', '식', 1, { price: 1500000, labor: 1500000, where: '하수도 등록업체', lead: 21, tip: '도로를 파면 굴착·복구비가 커진다. 군·구청 하수과에 먼저 문의.' });
   if (well) { add('cv-well', S, '급수', '지하수 관정 개발', '소공, 신고·수질검사 포함', '공', 1, { price: 8500000, where: '지하수개발업체', lead: 21, tip: '물이 안 나와도 돈을 내는 계약인지 확인.' }); add('cv-pump', S, '급수', '수중펌프·가압펌프', '1마력, 제어함·보온함', '식', 1, { price: 1200000, labor: 350000, where: '지하수개발업체', lead: 7 }); }
@@ -207,17 +207,17 @@ export function outsideItems(m, add) {
   add('cv-manhole', S, '배수', '오수·우수 맨홀', 'PE/콘크리트 Ø400~600', '개', 4 + m.n, { price: 95000, labor: 75000, where: '배관자재상', lead: 4, f: `모서리 4곳+${m.n}` });
   add('cv-pipe', S, '배수', '외부 배수관', '이중벽 PE Ø150~200', 'm', dr, { waste: 5, per: 6, ou: '본(6m)', price: 58000, labor: 14000, where: '배관자재상', lead: 3, tip: '빗물과 화장실 물은 다른 관으로.', f: `대지 둘레 ${num(per)}m의 절반` });
   add('cv-trench', S, '배수', '빗물 트렌치', '폭 200, 그레이팅', 'm', Math.min(8, per * 0.1), { per: 1, price: 62000, labor: 35000, where: W, lead: 5, f: '주차장 입구' });
-  const slim = m.gross <= 33 && !m.project.ext?.budget?.yard, opt = slim ? () => {} : add; // 33㎡ 이하 작은 집은 담장·대문·보도블록·잔디·외부등을 기본으로 뺀다. 총액 화면에서 켤 수 있다
-  const park = 30, path = 12;
-  add('cv-pave', S, G, '주차장·진입 콘크리트', '25-21-120, 두께 15cm', '㎥', park * 0.15, { waste: 2, price: 108000, labor: 90000, where: '레미콘사', lead: 5, tip: '20㎡마다 줄눈을 잘라야 금이 똑바로 간다.', f: `주차 2대 ${park}㎡×0.15m` });
+  const slim = m.gross <= 33 && !m.project.ext?.budget?.yard, opt = slim ? () => {} : m.cx ? (id, ...a) => { if (id !== 'cv-gate') add(id, ...a); } : add; // 33㎡ 이하 작은 집은 담장·대문·보도블록·잔디·외부등을 기본으로 뺀다. 총액 화면에서 켤 수 있다
+  const park = m.cx ? m.cx.parking * 25 : 30, path = 12;
+  add('cv-pave', S, G, '주차장·진입 콘크리트', '25-21-120, 두께 15cm', '㎥', park * 0.15, { waste: 2, price: 108000, labor: 90000, where: '레미콘사', lead: 5, tip: '20㎡마다 줄눈을 잘라야 금이 똑바로 간다.', f: `주차 ${m.cx ? m.cx.parking : 2}대 ${park}㎡×0.15m` });
   add('cv-mesh', S, G, '포장용 와이어메쉬·비닐', '#8 150×150', '㎡', park, { waste: 10, per: 3.24, ou: '장', price: 9500, labor: 2500, where: W, lead: 2, f: `${park}㎡` });
   opt('cv-block', S, G, '보도블록·디딤돌', '투수블록 60T, 모래 포함', '㎡', path, { waste: 5, price: 21000, labor: 24000, where: W, lead: 5, f: `현관 앞길 ${path}㎡ 가정` });
   add('cv-gravel', S, G, '집 둘레 쇄석', '폭 60cm×10cm', '㎥', m.P * 0.6 * 0.1, { waste: 5, price: 42000, labor: 35000, where: '골재상', lead: 2, tip: '빗물이 벽에 튀는 걸 줄이고 잡초를 막는다.', f: `둘레 ${num(m.P)}m×0.6×0.1m` });
   const road = m.d.edges.filter(e => e.road).reduce((a, e) => a + e.len / 1000, 0), fence = Math.max(0, per - Math.min(4, road || 4));
   opt('cv-fence', S, G, '담장·메쉬 울타리', '메쉬휀스 H1.2m, 기초 포함', 'm', fence, { waste: 3, price: 33000, labor: 17000, where: '금속공사업체', lead: 10, tip: '급하지 않다. 돈이 모자라면 제일 먼저 미룰 품목.', f: `대지 둘레 ${num(per)}m−대문 4m` });
   opt('cv-gate', S, G, '대문', '폭 4m 슬라이딩/여닫이', '개', 1, { price: 1300000, labor: 450000, where: '금속공사업체', lead: 14 });
-  add('cv-post', S, G, '우편함·번지판', '도로명주소판은 지자체 규격', '세트', 1, { price: 55000, labor: 10000, where: '온라인', lead: 5 });
-  opt('cv-lawn', S, G, '잔디·조경 흙', '평떼 30×30cm', '㎡', Math.min(150, free * 0.4), { waste: 5, price: 6500, labor: 6500, where: '조경업체', lead: 5, f: `빈 땅 ${num(free)}㎡의 40%(최대 150㎡)` });
+  if (!m.cx) add('cv-post', S, G, '우편함·번지판', '도로명주소판은 지자체 규격', '세트', 1, { price: 55000, labor: 10000, where: '온라인', lead: 5 });
+  opt('cv-lawn', S, G, '잔디·조경 흙', '평떼 30×30cm', '㎡', Math.min(150, free * (m.cx ? 0.1 : 0.4)), { waste: 5, price: 6500, labor: 6500, where: '조경업체', lead: 5, f: `빈 땅 ${num(free)}㎡의 ${m.cx ? 10 : 40}%(최대 150㎡)` });
   opt('cv-light', S, G, '외부등', '방수 IP65, 센서형', '개', 4, { price: 45000, labor: 40000, where: '전기자재상', lead: 4, f: '현관·주차장·마당·뒤뜰' });
   if (s.slopePct > 15) add('cv-retain', S, G, '옹벽·석축', '설계 필요, 높이 1m 가정', 'm', per / 4, { price: 260000, labor: 220000, where: '토목업체', lead: 14, tip: '높이 2m 넘는 옹벽은 따로 신고 대상. 토목 설계 필요.', f: `경사 ${s.slopePct}%, 한 변 ${num(per / 4)}m` });
 }

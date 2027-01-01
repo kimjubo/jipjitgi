@@ -4,8 +4,9 @@ import { windowDetail } from './details/window.js';
 import { eave, roofing, terrace } from './details/roof.js';
 import { bath, ondol } from './details/wet.js';
 import { entry, stair } from './details/steps.js';
-/** 빈 집이면 []. 욕실 없으면 D-106, 단층이면 D-109, 평지붕 테라스 없으면 D-110이 빠진다 */
+import { partyWall, unitFloor } from './details/party.js';
+/** 빈 집이면 []. 욕실 없으면 D-106, 단층이면 D-109, 평지붕 테라스 없으면 D-110이 빠진다. 여러 집·가게면 D-111·D-112가 붙는다 */
 export function sheets(project, d) {
   if (!d.floors[0]?.rooms.length) return [];
-  return [footing, wall, windowDetail, eave, roofing, bath, ondol, entry, stair, terrace].map(f => f(project, d)).filter(Boolean);
+  return [footing, wall, windowDetail, eave, roofing, bath, ondol, entry, stair, terrace, partyWall, unitFloor].map(f => f(project, d)).filter(Boolean);
 }

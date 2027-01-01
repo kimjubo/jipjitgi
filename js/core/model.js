@@ -5,7 +5,8 @@ export const ROOM_TYPES = {
   master:{label:'안방',color:'#c3d6df'}, bath:{label:'욕실',color:'#c0dfdd',wet:true}, entry:{label:'현관',color:'#dcd8d0'},
   hall:{label:'복도',color:'#eeeae2'}, dress:{label:'드레스룸',color:'#dfdce6'}, utility:{label:'다용도실',color:'#d3e2d3',wet:true},
   study:{label:'서재',color:'#d9dcef'}, stairs:{label:'계단',color:'#d8d8d4'}, storage:{label:'창고',color:'#ddd9d2'},
-  boiler:{label:'보일러실',color:'#d9cfc9',wet:true}, lift:{label:'엘리베이터',color:'#cdd3dc',shaft:true}, void:{label:'오픈(보이드)',color:'#ffffff',noArea:true}, etc:{label:'기타',color:'#e8e8e4'}
+  boiler:{label:'보일러실',color:'#d9cfc9',wet:true}, lift:{label:'엘리베이터',color:'#cdd3dc',shaft:true}, shop:{label:'가게',color:'#f0d9c0'}, office:{label:'사무실',color:'#dfe0ea'}, core:{label:'공용 복도',color:'#e3e3de',common:true},
+  void:{label:'오픈(보이드)',color:'#ffffff',noArea:true}, etc:{label:'기타',color:'#e8e8e4'}
 };
 export const MAX_FLOORS = 5; // 앱이 다루는 가장 높은 층수
 // 벽 레이어: 바깥 → 안. t=mm, k=열전도율 W/mK (설계값, 대표값)
@@ -44,6 +45,7 @@ export function defaultProject() {
     site: { poly: [[0,0],[22000,0],[22000,20000],[0,20000]], north: 0, zone: '계획관리지역', eupmyeon: true, landCategory: '대',
       roads: [{ edge: 0, width: 6000 }], climate: '중부2', water: '상수도', sewer: '정화조', slopePct: 2, landPricePerM2: 300000, nearForest: false },
     house: {
+      use: 'house', // 건물 종류. js/data/uses.js USES
       system: '목구조', pos: { x: 4700, y: 6500 }, // 집 원점(방 좌표 0,0)의 대지 좌표
       floors: [{ id: 'f1', name: '1층', height: 2900, ceiling: 2400, rooms: [
         R('r1','안방 욕실','bath',0,0,1800,2400), R('r2','다용도실','utility',1800,0,2100,2400), R('r3','드레스룸','dress',0,2400,3900,1200),

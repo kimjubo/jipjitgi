@@ -2,6 +2,9 @@
 import { derive, wallsOf, wallThickness, ROOM_TYPES, MAX_FLOORS, uid, unionRects } from '../core/model.js';
 import { stairSpec, innerRect } from '../drawings/plan-parts.js';
 import { limits, coverageArea, lightGroups, checkRules } from '../engine/rules.js';
+import { USES, useId, isComplex } from '../data/uses.js';
+import { unitsOf, unitSummary } from '../core/units.js';
+import { typicalFloor, repeatFloor, layoutKey, overUse, onFloor } from './repeat.js';
 import { effectiveSite, houseInside, edgeGaps, roadNeeds, autoPlace } from '../engine/sitegeo.js';
 import { checkStructure } from '../engine/structure.js';
 import { reviewPlan, trueFace } from './advice.js';
@@ -161,6 +164,20 @@ function bases(p, d, why) {
   return { base, list };
 }
 
+/** 집이 여럿이거나 가게가 있는 건물: 방을 새로 짜지 않고 있는 층을 그대로 되풀이한다. 계단·배관·벽이 한 줄로 선다. at=새 층이 들어가는 자리 */
+function raiseBuilding(p, d, to) {
+  const F = p.house.floors, n = F.length, why = [], plans = [], i = typicalFloor(F), U = USES[useId(p)], before = new Set(lawFails(p, d).map(r => r.id)), warn = new Set(d.warnings.map(w => w.msg));
+  if (i < 0) { why.push(`${n > 1 ? '위층' : F[0].name}에 계단이 없어서 똑같은 층을 못 올려. 계단부터 놓아.`); return { plans, why, from: n, to }; }
+  const seen = new Set(), picks = [i, n - 1, ...F.keys()].filter(k => (n === 1 || k > 0) && F[k].rooms.some(r => r.type === 'stairs') && !seen.has(layoutKey(F[k])) && seen.add(layoutKey(F[k]))).slice(0, 3), own = unitsOf(d);
+  for (const k of picks) {
+    let floors = F; for (let c = n; c < to; c++) floors = repeatFloor(floors, k); const q = { ...p, house: { ...p.house, floors: clone(floors) } }, e = derive(q); if (e.warnings.some(w => !warn.has(w.msg) && !/대지/.test(w.msg))) continue; const pos = settle(q, e); if (pos) q.house.pos = { ...pos };
+    const E = derive(q), law = lawFails(q, E).filter(r => !before.has(r.id) && r.id !== 'selfbuild'), over = overUse(q, E); if (over && !overUse(p, d) && !law.some(r => /층수|종류|세대|가구/.test(r.title))) law.push({ id: 'use', title: '건물 종류', value: `집으로 쓰는 층 ${unitSummary(unitsOf(E)).homeFloors}개`, limit: `${U.name} ${U.homeFloors}개 층까지` }); if (!pos) law.push({ id: 'fit', title: '땅 안에 놓기', value: '자리가 안 나와', limit: '땅 경계 안' });
+    const fr = frameCheck(q, E), here = onFloor(own, k), what = [here.homes.length && `집 ${here.homes.length}채`, here.shops.length && `가게 ${here.shops.length}칸`].filter(Boolean).join(', '), rooms = E.floors[k + 1].rooms.filter(r => !['stairs', 'hall', 'lift', 'core'].includes(r.type)).map(r => r.name);
+    plans.push({ id: k === i ? 'same' : 'same' + k, name: `${F[k].name}을 그대로 한 번 더`.replace('한 번 더', to - n > 1 ? `${to - n}번 더` : '한 번 더'), desc: `${F[k].name}과 똑같은 층${what ? `(${what})` : ''}을 바로 위에 끼워. 계단과 배관이 한 줄로 이어져`, floors: q.house.floors, pos: q.house.pos, moved: pos0(p, q), area: E.areas.gross - d.areas.gross, stairFrom: '있던 계단 그대로 이어 올려', stair: 'have', changed: [], rooms, warns: [], law, shear: fr.shear, bad: fr.bad, project: q, d: E, at: k + 1 });
+  }
+  if (!plans.length) why.push('층을 그대로 올리면 문이나 창이 벽에서 벗어나. 위층 평면부터 고쳐.'); else if (plans.length < 3) why.push('여러 집 건물은 있는 층을 똑같이 되풀이하는 안만 내. 다른 모양은 올린 뒤에 고쳐.'); return { plans, why, from: n, to };
+}
+
 /**
  * 위층 안. target=올리고 싶은 층수(기본은 지금+1). 둘째로 올리는 층부터는 먼저 올린 층과 같은 배치라 계단·벽·배관이 한 줄로 선다
  * → {plans:[{id, name, desc, floors, pos, area, stairFrom, changed, warns, law, shear, bad, project, d}], why:[글], from, to}
@@ -169,6 +186,7 @@ export function raisePlans(project, { target } = {}) {
   const p = project, d = derive(p), n = p.house.floors.length, to = Math.min(MAX_FLOORS, Math.max(n + 1, target || n + 1)), why = [], plans = [], sys = p.house.system, done = () => ({ plans, why, from: n, to });
   if (n >= MAX_FLOORS) { why.push(`이 앱은 ${MAX_FLOORS}층까지야. 더 높으면 처음부터 건축사와 구조기술사가 설계해야 해.`); return done(); }
   const top = p.house.floors.at(-1); if (!top.rooms.length) { why.push(`${top.name}이 비었어. 방부터 놓고 올려.`); return done(); }
+  if (isComplex(p)) return raiseBuilding(p, d, to);
   if (!top.rooms.some(r => r.type === 'stairs') && d.floors.at(-1).area < 12) { why.push('집이 너무 작아서 계단을 놓으면 방이 안 남아.'); return done(); }
   const { base, list } = bases(p, d, why); if (!list.length) return done();
   const L = limits(p.site), site = effectiveSite(p.site), sunOf = f => SUN[trueFace(f, p.site.north)], before = new Set(lawFails(p, d).map(r => r.id)), more = to - n, weak = frameCheck(p, d).bad;

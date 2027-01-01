@@ -4,6 +4,7 @@ import { SYSTEMS, systemLayers, ROOM_TYPES, bboxOf, wallThickness } from '../cor
 import { insetLoop } from './geom.js';
 import { roofGeom } from './axon.js';
 import { LIFT, liftShafts } from '../engine/lift.js';
+import { bld, unitMarks, pilotiPlan, POST } from './units.js';
 import { viewport, drawWalls, drawOpening, drawItem, drawStairs, drawLift, furnish, innerRect, tagPos, doorSwing, slideLeaf } from './plan-parts.js';
 
 const PLAN_SCALES = [50, 60, 75, 100, 125, 150, 200, 300];
@@ -28,12 +29,12 @@ function drawAxes(ax, V, B, noBubbleLine) {
 }
 
 /** 방향별로 밖으로 여는 문의 최대 폭 */
-const outDoors = f => { const o = {}; f.walls.forEach(w => w.ext && w.openings.forEach(q => { if (q.kind === 'door' && /여닫이|현관/.test(q.style) && doorSwing(q, w, f).into === null && (w.at === f.bbox[w.dir === 'h' ? 'y' : 'x'] || w.at === (w.dir === 'h' ? f.bbox.y + f.bbox.h : f.bbox.x + f.bbox.w))) o[w.face] = Math.max(o[w.face] || 0, q.w); })); return o; };
+const outDoors = f => { const o = {}; f.walls.forEach(w => w.ext && w.openings.forEach(q => { if (q.kind === 'door' && /여닫이|현관|유리문/.test(q.style) && doorSwing(q, w, f).into === null && (w.at === f.bbox[w.dir === 'h' ? 'y' : 'x'] || w.at === (w.dir === 'h' ? f.bbox.y + f.bbox.h : f.bbox.x + f.bbox.w))) o[w.face] = Math.max(o[w.face] || 0, q.w); })); return o; };
 /** 한 방향 외벽 개구부 끝점들(집 좌표) */
 const openingStops = (f, face, lo, hi) => [lo, ...f.walls.filter(w => w.face === face).flatMap(w => w.openings.filter(o => o.kind !== 'open').flatMap(o => { const c = w.dir === 'h' ? o.x : o.y; return [c - o.w / 2, c + o.w / 2]; })), hi].map(v => Math.min(hi, Math.max(lo, v)));
 
 function drawDims(f, ax, V, B) {
-  const b = f.bbox, x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h, X = a => [...new Set(a)].map(V.x), Y = a => [...new Set(a)].map(V.y), o = { k: V.k, bg: true };
+  const b = B.all || f.bbox, x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h, X = a => [...new Set(a)].map(V.x), Y = a => [...new Set(a)].map(V.y), o = { k: V.k, bg: true };
   const axX = [x0, ...ax.xs.map(a => a.at).filter(a => a > x0 && a < x1), x1], axY = [y0, ...ax.ys.map(a => a.at).filter(a => a > y0 && a < y1), y1], g = 0.5;
   const q = B.own, e = 3.2; // e=안쪽 치수 글자를 보조선이 가르지 않게 띄우는 거리
   return dimChain('h', X(openingStops(f, 'N', x0, x1)), B.y - T1, null, { ...o, from: q.y - g }) + dimChain('h', X(axX), B.y - T2, null, { ...o, from: B.y - T1 - e }) + dimH(V.x(x0), V.x(x1), B.y - T3, n0(b.w), { from: B.y - T2 - e, bg: true })
@@ -55,27 +56,29 @@ export function drawCuts(cuts, V, B, bubbles = []) {
 }
 
 /** 실명·면적·안목치수. 기구와 문 궤적을 피해 자리를 찾는다 */
-function roomLabel(r, q, V, busy) {
-  const I = q.I, all = r.type === 'lift' ? [[r.name, 2.4, true]] : [[r.name, 3, true], [ROOM_TYPES[r.type]?.noArea ? '(아래층 뚫림)' : `${r.area.toFixed(2)}㎡`, 2.3], [`안목 ${n0(I.w)}×${n0(I.h)}`, 1.9]], box = V.box(I);
+function roomLabel(r, q, V, busy, head) {
+  const I = q.I, all = r.type === 'lift' ? [[r.name, 2.4, true]] : [...(head ? [[head, 3.9, true]] : []), [r.name, 3, true], [ROOM_TYPES[r.type]?.noArea ? '(아래층 뚫림)' : `${r.area.toFixed(2)}㎡`, 2.3], [`안목 ${n0(I.w)}×${n0(I.h)}`, 1.9]], box = V.box(I);
   const over = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)), cx = box.x + box.w / 2, cy = box.y + box.h / 2; let best = null;
-  for (const [cnt, f] of all.length < 3 ? [[1, 1], [1, .8]] : [[3, 1], [3, .88], [2, 1], [2, .85], [2, .7], [1, .8]]) { // 겹치면 줄 수·크기를 줄여 다시 찾는다
+  for (const [cnt, f] of all.length < 3 ? [[1, 1], [1, .8]] : [...(head ? [[4, 1], [4, .88], [4, .75]] : []), [3, 1], [3, .88], [2, 1], [2, .85], [2, .7], [1, .8]]) { // 겹치면 줄 수·크기를 줄여 다시 찾는다
     const use = all.slice(0, cnt), w = Math.max(...use.map(a => textW(a[0], a[1]))) * f + 1, h = use.reduce((s, a) => s + a[1] * 1.45, 0) * f, rx = box.w - w - .6, ry = box.h - h - .6; if (rx < 0 || ry < 0) continue; let cur = null;
     for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) { const a = { x: box.x + .3 + rx * i / 20, y: box.y + .3 + ry * j / 20, w, h, use, f }; a.bad = busy.reduce((s, b) => s + over(a, b) * (b.weight || 1), 0); a.cost = a.bad * 30 + Math.hypot(a.x + w / 2 - cx, a.y + h / 2 - cy); if (!cur || a.cost < cur.cost) cur = a; }
     if (!best || cur.bad < best.bad * .5) best = cur; if (best.bad < .5) break;
   }
   if (!best) return text(cx, cy, r.name, { size: Math.max(1.6, Math.min(3, box.w / textW(r.name, 1))), mid: true, bold: true });
-  let y = best.y, s = ''; for (const [t, z, bold] of best.use) { y += z * best.f * 1.45; s += text(best.x + best.w / 2, y - z * best.f * 0.4, t, { size: z * best.f, bold, bg: true }); }
+  let y = best.y, s = ''; for (const [t, z, bold] of best.use) { y += z * best.f * 1.45; s += text(best.x + best.w / 2, y - z * best.f * 0.4, t, { size: z * best.f, bold, bg: true }); if (t === head) { const w = textW(t, z * best.f) / 2 + 1.2; s += rect(best.x + best.w / 2 - w, y - z * best.f * 1.32, w * 2, z * best.f * 1.25, { w: LW.main }); } }
   return s;
 }
 
 function planSheet(p, d, f, no, tags, cuts, ax) {
-  const sys = p.house.system, top = f.index === d.floors.length - 1, tE = Math.max(0, ...f.walls.filter(w => w.ext).map(w => w.thick)) / 2, b = f.bbox, u = f.index ? bboxOf(d.footprint) : b, { n, k, V, box: B } = frameView({ x: u.x - tE, y: u.y - tE, w: u.w + 2 * tE, h: u.h + 2 * tE }, outDoors(f));
+  const sys = p.house.system, top = f.index === d.floors.length - 1, tE = Math.max(0, ...f.walls.filter(w => w.ext).map(w => w.thick)) / 2, b = f.bbox, U = bld(p, d), u = f.index || U.piloti.area > 1 ? bboxOf(d.footprint) : b, { n, k, V, box: B } = frameView({ x: u.x - tE, y: u.y - tE, w: u.w + 2 * tE, h: u.h + 2 * tE }, outDoors(f));
+  if (U.piloti.area > 1 && !f.index) B.all = u; // 필로티 층 치수는 위층 외곽까지
   B.own = { x: V.x(b.x - tE), y: V.y(b.y - tE), x2: V.x(b.x + b.w + tE), y2: V.y(b.y + b.h + tE) }; // 이 층 벽면(위층이 작을 때 치수선은 집 전체 바깥에 둔다)
   const lower = f.index > 0 ? d.roofs.filter(r => r.level === f.index - 1) : []; let floorS = '', fixS = '', opS = '', labelS = '', stairInfo = null, shaft = null; const labels = [];
-  const A = drawAxes(ax, V, B);
+  const A = drawAxes(ax, V, B), heads = new Map(); // 호수는 그 집에서 이 층의 가장 큰 방에 쓴다
+  if (U.on) for (const g of U.units) { const rs = g.rooms.filter(r => r.f.index === f.index && !['stairs', 'lift', 'void'].includes(r.type)).sort((a, b) => b.w * b.h - a.w * a.h); if (rs.length && g.kind !== 'common') heads.set(rs[0].id, g.name); }
   for (const r of f.rooms) {
     const I = V.box(innerRect(r, f)), t = ROOM_TYPES[r.type] || {};
-    if (t.wet || r.type === 'entry') floorS += hatch(I, 'tile', { gap: 300 * k, color: '#d3d3d0' });
+    if (t.wet || r.type === 'entry' || r.type === 'core') floorS += hatch(I, 'tile', { gap: 300 * k, color: '#d3d3d0' });
     if (r.type === 'void') floorS += line(I.x, I.y, I.x + I.w, I.y + I.h, { w: LW.hair, dash: 'dash' }) + line(I.x + I.w, I.y, I.x, I.y + I.h, { w: LW.hair, dash: 'dash' });
     const q = furnish(r, f, p), busy = [];
     if (r.type === 'stairs') { const dn = f.index > 0, st = drawStairs(r, f, V, { down: dn, height: (dn ? d.floors[f.index - 1] : f).height }); fixS += st.svg; stairInfo ||= st.spec; }
@@ -85,17 +88,19 @@ function planSheet(p, d, f, no, tags, cuts, ax) {
     labels.push([r, q, busy]);
   }
   for (const w of f.walls) for (const o of w.openings) { opS += drawOpening(o, w, f, V, tags.byId[o.id]); const lf = slideLeaf(o, w, f); if (lf) labels.forEach(l => l[2].push({ ...V.box(lf), weight: 3 })); if (tags.byId[o.id]) { const t = tagPos(o, w, f, V); labels.forEach(l => l[2].push({ x: t[0] - 2.3, y: t[1] - 2.3, w: 4.6, h: 4.6, weight: 4 })); } }
-  for (const [r, q, busy] of labels) labelS += roomLabel(r, q, V, busy);
+  for (const [r, q, busy] of labels) labelS += roomLabel(r, q, V, busy, heads.get(r.id));
   let below = ''; for (const r of lower) below += loops(r.loops.map(l => l.map(q => [V.x(q[0]), V.y(q[1])])), { w: LW.thin }) + (() => { const g = V.box(r.rects.reduce((m, a) => a.w * a.h > m.w * m.h ? a : m)); return text(g.x + g.w / 2, g.y + g.h / 2, `${d.floors[r.level].name} 지붕(평지붕)`, { size: 2.6, mid: true, fill: '#444' }); })();
   const cx = B.cx, ty = AREA.y + AREA.h - 9, scale = '1:' + n;
-  const body = below + A.thru + floorS + fixS + drawWalls(f, sys, V, p.site.climate) + opS + labelS + drawCuts(cuts, V, B, { x: ax.xs.map(a => V.x(a.at)), y: ax.ys.map(a => V.y(a.at)) }) + A.bubbles + drawDims(f, ax, V, B)
+  if (U.on && f.index === 0) below += pilotiPlan(p, d, V);
+  const body = below + A.thru + floorS + fixS + drawWalls(f, sys, V, p.site.climate) + opS + unitMarks(p, d, f, V) + labelS + drawCuts(cuts, V, B, { x: ax.xs.map(a => V.x(a.at)), y: ax.ys.map(a => V.y(a.at)) }) + A.bubbles + drawDims(f, ax, V, B)
     + viewTitle(cx, ty, `${f.name} 평면도`, scale) + northArrow(AREA.x + AREA.w - 12, ty - 2, 5, p.site.north) + scaleBar(AREA.x + 4, ty + 2, k);
   const L = a => a.map(l => l[0].includes(String(l[1])) ? l[0] : `${l[0]} ${l[1]}`).join(' + '), wet = f.rooms.filter(r => ROOM_TYPES[r.type]?.wet).map(r => r.name);
+  const more = !U.on ? [] : [`네모 안 글자는 호수. 빨간 일점쇄선은 세대 경계벽: 내화구조로 윗층 바닥 밑까지 막고 소리를 막는 구조로 한다(D-111).`, f.walls.some(w => !w.ext && w.openings.some(o => o.style === '현관문')) ? '방화문 표기한 집 현관문은 60분 이상 방화문+자동 닫힘 장치로 계획. 등급은 건축사·소방 확인.' : '', f.index === 0 && U.posts.length ? `필로티: 기둥 ${POST}×${POST} ${U.posts.length}개(대표 크기), 주차 ${U.stalls.length}칸. 차가 곧장 밖으로 나가는 길을 비운다. 기둥 크기와 철근은 구조계산으로 정한다.` : ''];
   const notes = ['치수는 mm. 벽 중심선 기준이고, 방 안 "안목"은 마감 뒤 실제 안쪽 크기.', `외벽 ${wallThickness(sys, true, p.site.climate)}mm(바깥→안): ${L(systemLayers(sys, p.site.climate))}.`, `내벽 ${wallThickness(sys, false)}mm: ${L(SYSTEMS[sys].int)}.`,
     `층고 ${n0(f.height)}, 천장고 ${n0(f.ceiling)}. 바닥 면적 ${f.area.toFixed(2)}㎡.`, 'W=창, D=문. 번호별 크기·유리 사양은 창호도 참조.', wet.length ? `${[...new Set(wet)].join('·')}: 바닥·벽 방수 후 타일. 배수구 쪽으로 물매를 준다.` : '',
     f.index === 0 ? `1층 바닥은 지반보다 ${n0(p.house.foundation.height)}mm 높다. 현관 앞 디딤단은 현장 지반에 맞춰 별도 설계.` : '발코니·창 추락 방지 난간은 상세도와 건축사 확인에 따른다.', stairInfo ? `계단: ${stairInfo.n}단, 단높이 약 ${Math.round(stairInfo.rise)}, 단너비 약 ${Math.round(stairInfo.tread)}${stairInfo.tread < 230 ? ' (너무 좁음. 계단 칸을 키울 것)' : ''}.` : '',
     shaft ? `엘리베이터: ${LIFT.people}인승 ${LIFT.kg}kg 기준. 승강로 안쪽 ${n0(shaft.I.w)}×${n0(shaft.I.h)}${f.index === 0 ? `, 1층 바닥 아래 피트 ${n0(LIFT.pit)}` : ''}${top ? `, 이 층 바닥에서 꼭대기 천장까지 ${n0(LIFT.over)}` : ''}. 업체 승강로 도면으로 확정한 뒤 시공.` : '',
-    '위생기구·주방가구 위치는 자동 배치안. 배관 시공 전에 제품 치수로 확정. 회색 가구는 크기 가늠용.', '구조 부재와 내력벽은 구조도 참조. 벽을 옮기거나 뚫기 전에 건축사·구조기술사 확인.', top ? '' : '위층 벽 위치는 다음 층 평면도와 겹쳐 확인.'].filter(Boolean);
+    ...more, '위생기구·주방가구 위치는 자동 배치안. 배관 시공 전에 제품 치수로 확정. 회색 가구는 크기 가늠용.', '구조 부재와 내력벽은 구조도 참조. 벽을 옮기거나 뚫기 전에 건축사·구조기술사 확인.', top ? '' : '위층 벽 위치는 다음 층 평면도와 겹쳐 확인.'].filter(Boolean);
   return sheet({ id: 'plan-' + f.id, no, title: `${f.name} 평면도`, scale, project: p, body, notes });
 }
 

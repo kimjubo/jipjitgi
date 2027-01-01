@@ -3,7 +3,7 @@ import { h, btn, badge, icon, fmt, modal } from '../core/ui.js';
 import { copy } from '../core/files.js';
 import { checkStructure } from '../engine/structure.js';
 import { STAGES } from '../data/stages.js';
-import { EXPERTS, GROUPS, LEVEL, SOURCES, AS_OF } from '../data/team.js';
+import { EXPERTS, expertFor, builderNote, GROUPS, LEVEL, SOURCES, AS_OF } from '../data/team.js';
 
 const STATUS = [['', '아직'], ['call', '연락함'], ['quote', '견적 받음'], ['done', '정함']];
 const RANK = { must: 0, cond: 1, opt: 2, none: 3 }, ORDER = new Map(STAGES.map((s, i) => [s.id, i]));
@@ -12,7 +12,7 @@ export function evaluate(s) {
   const items = s.cost.groups.flatMap(g => g.items), eng = s.project.ext.engineering || {}; let big = '';
   try { big = checkStructure(s.project, s.d).filter(r => r.status === 'fail' || r.status === 'warn' && /구조계산/.test(r.limit)).map(r => r.title).slice(0, 4).join(', '); } catch (e) { console.warn('구조 검토 없음', e); }
   const x = { project: s.project, d: s.d, path: s.path, self: s.mode === '직영', works: s.cost.direct, fill: +eng.soil === 30, big, c: id => items.find(i => i.id === id)?.amount || 0, t: id => s.base[id]?.total || 0 };
-  return EXPERTS.map(e => { const [level, why] = e.need(x), c = e.cost(x); return { ...e, level, why, cost: c && c[1] > 0 ? c : null }; });
+  return EXPERTS.map(e => expertFor(e, x));
 }
 const range = c => { const r = v => Math.max(1, v >= 1e7 ? Math.round(v / 1e6) * 100 : Math.round(v / 1e5) * 10) * 1e4; return c ? `${fmt.man(r(c[0]))}~${fmt.man(r(c[1]))}` : '물어봐'; };
 
@@ -35,6 +35,7 @@ export function peopleTab(s) {
   return [
     h('section.t-next', h('div', h('p.t-big', next.length ? '지금 전화할 사람' : '꼭 필요한 사람을 다 정했어'), h('p.t-cap', `꼭 필요한 ${need.length}명 중 ${done}명 정함`)),
       h('div.row', next.map(e => btn(e.name, () => jump(e.id), { icon: 'right' })))),
+    ...(builderNote(s.project, s.path) ? [h('p.t-lead', h('b', '시공사. '), builderNote(s.project, s.path))] : []),
     h('p.t-lead', '새 집 설계는 신고든 허가든 건축사가 해야 해. 이 앱은 네가 미리 준비해서 시간과 돈을 줄이는 도구야. 전기, 가스, 정화조도 등록업체만 할 수 있어.'),
     ...GROUPS.map(([g, name]) => h('section', h('h2', name), all.filter(e => e.group === g).sort((a, b) => (a.level === 'none') - (b.level === 'none') || ORDER.get(a.stage) - ORDER.get(b.stage)).map(row))),
     h('p', btn('근거 보기', showSources, { icon: 'info' }))

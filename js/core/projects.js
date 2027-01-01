@@ -1,4 +1,5 @@
 // 집 목록 창: 새로·열기·복제·이름·삭제·파일·버전·저장 상태. 상단 집 이름을 누르면 app.js가 openProjects(ctx)를 부른다.
+import { USES, isComplex } from '../data/uses.js';
 import { h, btn, field, modal, note, toast, fmt, confirmBox, segmented } from './ui.js';
 import { defaultProject, derive, ROOM_TYPES } from './model.js';
 import * as ps from './persist.js';
@@ -37,7 +38,7 @@ async function newProject(store) {
   style(); const base = defaultProject(); let T = []; try { T = (await import('../data/templates.js')).TEMPLATES || []; } catch { /* 아직 없으면 예시 집만 */ }
   const opts = [{ id: '', name: '예시 집', desc: '방 2개 단층', house: base.house }, ...T.filter(t => t.house?.floors)]; let pick = opts[0], keep = 'new';
   const nm = field('집 이름', { value: '새 집', maxlength: 60 }), grid = h('div.pj-start', { role: 'group', 'aria-label': '시작 평면' }), land = h('div');
-  const draw = () => { grid.replaceChildren(...opts.map(o => h('button', { type: 'button', 'aria-pressed': String(o === pick), onclick: () => { pick = o; for (const [i, b] of [...grid.children].entries()) b.setAttribute('aria-pressed', String(opts[i] === pick)); } }, thumb(o.house), h('b', o.name), h('small', o.desc || '')))); };
+  const draw = () => { grid.replaceChildren(...opts.map(o => h('button', { type: 'button', 'aria-pressed': String(o === pick), onclick: () => { pick = o; for (const [i, b] of [...grid.children].entries()) b.setAttribute('aria-pressed', String(opts[i] === pick)); } }, thumb(o.house), h('b', o.name), h('small', isComplex(o) ? `${USES[o.house.use].name}. ${o.desc || ''}` : o.desc || '')))); };
   const drawLand = () => land.replaceChildren(segmented([['new', '예시 땅'], ['keep', '지금 집의 땅']], keep, v => { keep = v; drawLand(); }, '땅 고르기')); draw(); drawLand();
   const go = await modal({ title: '새 집', wide: true, body: h('div.pj', nm, h('div', h('h4', '어디서 시작할까'), grid), h('div', h('h4', '땅'), land)), actions: [{ label: '취소', value: false }, { label: '만들고 열기', value: true, kind: 'primary' }] }); if (!go) return false;
   const now = store.project, p = { ...base, house: pick.house }; if (keep === 'keep') { p.site = now.site; p.meta = { ...base.meta, address: now.meta.address, owner: now.meta.owner }; }

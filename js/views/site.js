@@ -1,7 +1,9 @@
 // 땅·법규 화면: 대지 그림 + 입력 + 실시간 판정 + 인허가 경로 + 땅 사기 전 확인
 import { h, icon, btn, field, badge, note, pageHead, segmented, modal, toast, fmt } from '../core/ui.js';
 import { bboxOf } from '../core/model.js';
-import { ZONES, checkRules, permitPath, limits, coverageArea, summarize, RULES_AS_OF } from '../engine/rules.js';
+import { ZONES, checkRules, permitPath, parkingFor, limits, coverageArea, summarize, RULES_AS_OF } from '../engine/rules.js';
+import { USES, useId, useOf, isComplex } from '../data/uses.js';
+import { parkingLayout } from '../engine/uses-rules.js';
 import { autoPlace, effectiveSite } from '../engine/sitegeo.js';
 import { createCanvas, addVertex, removeVertex, setEdgeLength, rotateSite } from '../site/canvas.js';
 import { BUY } from '../site/buy.js';
@@ -22,7 +24,7 @@ export function mount(root, ctx) {
   /* 그림 */
   const picked = h('div.picked'), canvas = createCanvas({ store, onSelect: s => drawPicked(s), onImage: o => under.moved(o), onTrace: (q, close) => under.traced(q, close) }), under = createUnderlay({ store, canvas });
   const quick = h('div.quick');
-  const place = () => { const p = store.project, solar = /전용주거|일반주거/.test(p.site.zone), pos = autoPlace(p, store.derived, { sun: solar, cars: store.derived.areas.gross > 50 ? 1 : 0 });
+  const place = () => { const p = store.project, solar = /전용주거|일반주거/.test(p.site.zone), pos = autoPlace(p, store.derived, { sun: solar, cars: isComplex(p) ? Math.max(0, (l => l.need - l.under.length)(parkingLayout(p, store.derived))) : store.derived.areas.gross > 50 ? 1 : 0 });
     if (!pos) return toast('띄울 자리가 안 나와. 집을 줄이거나 땅 모양을 확인해', 'bad'); store.update(q => { q.house.pos = pos; }, '집 자리 자동 잡기'); toast('남쪽 마당이 넓게 자리 잡았어'); };
   const rect = async () => { const b = bboxOf(site().poly.map(([x, y]) => ({ x, y, w: 0, h: 0 }))), w = field('가로', { type: 'number', value: b.w / 1000, min: 3, step: .1, suffix: 'm' }), t = field('세로', { type: 'number', value: b.h / 1000, min: 3, step: .1, suffix: 'm' });
     if (!await modal({ title: '네모난 땅으로 다시 시작', body: h('div.grid', h('p', '지금 땅 모양과 도로 표시가 바뀌어. 되돌리기로 돌아올 수 있어.'), w, t), actions: [{ label: '취소', value: false }, { label: '바꾸기', value: true, kind: 'primary' }] })) return;
@@ -54,6 +56,13 @@ export function mount(root, ctx) {
   }
   const refreshPicked = () => { if (keyOf(canvas.sel) === pickKey) return pickSyncs.forEach(f => f());
     const box = picked.contains(document.activeElement) && document.activeElement.type === 'checkbox'; drawPicked(canvas.sel); if (box) picked.querySelector('input[type=checkbox]')?.focus(); };
+
+  /* 건물 종류 */
+  const kind = bind('건물 종류', () => useId(store.project), (s, v, p) => { p.house.use = v; }, { options: Object.entries(USES).map(([k, u]) => [k, u.name]) }), kindNote = h('p.mute');
+  const kindBox = h('div.kind', kind, kindNote), drawKind = (rs, park) => {
+    const p = store.project, U = useOf(p), fit = rs.find(r => r.id === 'use-fit'), bad = fit && fit.status !== 'ok';
+    kindNote.replaceChildren(U.desc + '. ', isComplex(p) ? h('span', { className: bad ? 'off' : '' }, `지금 평면에 있는 건 ${fit ? fit.value : U.name}. ${bad ? '고른 종류와 안 맞아. ' : ''}`) : '', `주차 ${park ? park + '대가 필요해.' : '의무는 없어.'} 종류만 바꾸면 평면은 그대로야.`);
+  };
 
   /* 조건 입력 */
   const zoneHint = h('p.mute'), admin = () => site().admin || '';
@@ -87,8 +96,8 @@ export function mount(root, ctx) {
   /* 결과 */
   const verdict = h('div.verdict', { 'aria-live': 'polite' }), table = h('div.rules'), path = h('div.path'), buy = h('div.buy');
   function drawResults() {
-    const p = store.project, d = store.derived, rs = checkRules(p, d), c = summarize(rs), L = limits(p.site), A = d.areas, pp = permitPath(p, d);
-    quick.replaceChildren(...[['땅', fmt.area(A.site)], ['건폐율', `${fmt.n(coverageArea(d) / effectiveSite(p.site) * 100, 1)} / ${L.bcr}%`], ['용적률', `${fmt.n(A.gross / effectiveSite(p.site) * 100, 1)} / ${L.far}%`], ['절차', pp.type]].map(([k, v]) => h('div', h('span', k), h('b', v))));
+    const p = store.project, d = store.derived, rs = checkRules(p, d), c = summarize(rs), L = limits(p.site), A = d.areas, pp = permitPath(p, d), park = parkingFor(p, d).cars; drawKind(rs, park);
+    quick.replaceChildren(...[['땅', fmt.area(A.site)], ['건폐율', `${fmt.n(coverageArea(d) / effectiveSite(p.site) * 100, 1)} / ${L.bcr}%`], ['용적률', `${fmt.n(A.gross / effectiveSite(p.site) * 100, 1)} / ${L.far}%`], ['절차', pp.type], ...(isComplex(p) ? [['필요한 주차', park + '대']] : [])].map(([k, v]) => h('div', h('span', k), h('b', v))));
     if (!chosen) filter = c.fail + c.warn ? 'todo' : 'all'; const bad = rs.filter(r => r.status === 'fail');
     verdict.replaceChildren(h('h2', c.fail ? `고칠 것 ${c.fail}개` : c.warn ? '위반 없음. 주의만 확인해' : '자동 검토에서 위반 없음'),
       bad.length ? h('ul', bad.slice(0, 4).map(r => h('li', h('b', r.title), ' ', r.fix))) : h('p.mute', `주의 ${c.warn}개, 직접 확인할 것 ${c.info}개. 입력한 값이 맞을 때만 맞는 결과야.`));
@@ -107,7 +116,7 @@ export function mount(root, ctx) {
   function drawPath(pp) {
     path.replaceChildren(h('h2', '인허가 경로'),
       h('div.pathtop', h('div', h('p.big', pp.type), h('ul', pp.reasons.map(t => h('li', t)))),
-        h('dl', h('dt', '설계'), h('dd', pp.architectNote + '.'), h('dt', '직접 시공'), h('dd', badge(pp.selfBuild.ok ? 'ok' : 'fail', pp.selfBuild.ok ? '가능' : '불가'), ' ', pp.selfBuild.why + '.'), h('dt', '감리(따로 점검하는 사람)'), h('dd', pp.supervision + '.'))),
+        h('dl', h('dt', '설계'), h('dd', pp.architectNote + '.'), h('dt', '직접 시공'), h('dd', badge(pp.selfBuild.ok ? 'ok' : isComplex(store.project) ? 'info' : 'fail', pp.selfBuild.ok ? '가능' : '불가'), ' ', pp.selfBuild.why + '.'), h('dt', '감리(따로 점검하는 사람)'), h('dd', pp.supervision + '.'))),
       note('info', '이 앱은 건축사에게 넘길 수준까지 만들어 비용과 시간을 줄이는 도구야. 설계 도장, 전기, 가스, 정화조는 자격 있는 사람이 해야 해.'),
       h('div.scroll', { tabIndex: 0, role: 'region', 'aria-label': '인허가 순서표' }, h('table', h('thead', h('tr', ['할 일', '누가', '걸리는 시간', '알아둘 것'].map(t => h('th', t)))), h('tbody', pp.steps.map(s => h('tr', h('td', h('b', s.name)), h('td', s.who), h('td', s.time), h('td', s.desc)))))),
       h('div.row', btn('서류 만들러 가기', () => ctx.go('docs'), { icon: 'check', kind: 'primary' }), btn('법령 원문 보기', () => ctx.go('law'), { icon: 'book' })));
@@ -125,8 +134,8 @@ export function mount(root, ctx) {
     if (document.activeElement !== nIn) nIn.value = v; nOut.textContent = v === 0 ? '화면 위가 북쪽' : `${v > 0 ? '오른쪽' : '왼쪽'}으로 ${fmt.n(Math.abs(v), 1)}도`;
     zoneHint.textContent = z ? `${s.zone}: ${z.note}. 건폐율 ${z.bcr}%까지, 용적률은 조례가 ${z.farMin}~${z.far}% 안에서 정해.` : '';
   }
-  root.append(pageHead('땅·법규', '땅을 그리고 집을 놓으면 법 기준을 바로 따져 줘.', btn('네모로 시작', rect, { icon: 'edit' }), btn('자리 자동 잡기', place, { icon: 'site', kind: 'primary' })),
-    h('div.work', h('div.left', canvas.el, north, under.el), h('div.side', quick, verdict, picked)), form, cap.el, table, path, buy);
+  root.append(pageHead('땅·법규', '땅을 그리고 건물을 놓으면 종류에 맞는 법 기준을 바로 따져 줘.', btn('네모로 시작', rect, { icon: 'edit' }), btn('자리 자동 잡기', place, { icon: 'site', kind: 'primary' })),
+    h('div.work', h('div.left', canvas.el, north, under.el), h('div.side', kindBox, quick, verdict, picked)), form, cap.el, table, path, buy);
   const update = () => { under.sync(); canvas.draw(); sync(); cap.draw(); drawResults(); refreshPicked(); };
   drawPicked(null); drawBuy(); sync(); under.sync(); canvas.draw(); cap.draw(); drawResults();
   offs.push(store.subscribe((_, why) => { if (why === 'ext:site') return count(); if (why === 'ext:capacity') return cap.draw(); if (why === 'ext:siteImage') return under.sync(); if (String(why).startsWith('ext:')) return; const s = canvas.sel; if (s && s.kind !== 'h' && s.i >= site().poly.length) canvas.select(null); update(); if (why === 'remote' || why === '불러오기') drawBuy(); }));

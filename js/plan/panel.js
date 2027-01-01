@@ -2,6 +2,9 @@
 import { ROOM_TYPES, MAX_FLOORS } from '../core/model.js';
 import { h, btn, field, fmt, note } from '../core/ui.js';
 import { innerRect, doorSwing } from '../drawings/plan-parts.js';
+import { USES, useId, isComplex } from '../data/uses.js';
+import { unitsOf, unitSummary } from '../core/units.js';
+import { useGap } from './repeat.js';
 import * as G from './geom.js';
 import { drawPalette } from './palette.js';
 import { addLift, removeLift } from './lift.js';
@@ -81,9 +84,15 @@ function wallPanel({ S, store, commit, stage, redraw }, f, k) {
     h('div.two', run.edges.slice(0, 6).map((e, i) => { const r = f.rooms.find(q => q.id === e.id); return r && mm(`${r.name} ${h_ ? '세로' : '가로'}`, 'pl-wl' + i, h_ ? r.h : r.w, v => push(e.side === 0 ? (h_ ? r.h : r.w) - v : v - (h_ ? r.h : r.w)), { min: G.MIN }); })),
     field('이어진 벽 한 줄을 다 잡기', { type: 'checkbox', id: 'pl-full', value: k.full, onchange: v => { stage.selectWall({ dir: k.dir, at: k.at, a: k.wa, b: k.wb }, v); redraw(); } }));
 }
-function floorPanel({ S, store, commit, select, setTab, addFloor, removeFloor }, d, f) {
+/** 집·가게 목록. 누르면 그림판에서 그 집 방들이 칠해진다 */
+function unitBox({ S, store, showUnit }, d) {
+  if (!isComplex(store.project)) return null; const units = unitsOf(d), s = unitSummary(units), U = USES[useId(store.project)], line = u => u.kind === 'home' ? `${u.floors.length > 1 ? `${u.floors.length}개 층, ` : ''}${u.beds ? `방 ${u.beds}` : '원룸'}, 욕실 ${u.baths}` : `${u.floors.map(i => i + 1).join('·')}층`;
+  return h('section.units', h('h2', U.name), h('p.sub', [s.homes.length && `집 ${s.homes.length}채`, s.shops.length && `가게 ${s.shops.length}칸`, `공용 ${fmt.m2(s.commonArea)}`].filter(Boolean).join(', ') + '. 누르면 그림에 칠해져.'),
+    h('ul.rooms', units.filter(u => u.kind !== 'common').map(u => h('li', h('button', { type: 'button', id: 'pl-' + u.id.replace(/\s/g, ''), 'aria-pressed': String(S.unit === u.id), onclick: () => showUnit(u) }, h('span', h('b', u.name), h('small', line(u))), h('span.num', fmt.m2(u.area)))))));
+}
+function floorPanel({ S, store, commit, select, setTab, addFloor, removeFloor, showUnit }, d, f) {
   const src = store.project.house.floors[S.floor], many = d.floors.length > 1;
-  return h('div.pn', h('div.pnh', h('h2', f.name + ' 방 목록')), h('p.big', fmt.m2(f.area), h('span', fmt.py(f.area)), h('small', '벽 중심선으로 잰 넓이')),
+  return h('div.pn', unitBox({ S, store, showUnit }, d), h('div.pnh', h('h2', f.name + ' 방 목록')), h('p.big', fmt.m2(f.area), h('span', fmt.py(f.area)), h('small', '벽 중심선으로 잰 넓이')),
     f.rooms.length ? h('ul.rooms', f.rooms.map(r => h('li', h('button', { type: 'button', onclick: () => select({ kind: 'room', id: r.id }) }, color(r.type), h('span', r.name), h('span.num', fmt.m2(r.area)))))) : note('info', '빈 층이야. 추가에서 방을 눌러 넣어.'),
     h('div.row', btn('방·문·창 추가', () => setTab('add'), { icon: 'plus', kind: 'primary' })),
     h('details', { open: S.floorOpen, ontoggle: e => { S.floorOpen = e.target.open; } }, h('summary', '층 이름과 높이'), h('div.two', field('층 이름', { id: 'pl-fn', value: f.name, maxlength: 12, onchange: v => commit('층 이름', fl => { fl[S.floor].name = v.trim() || `${S.floor + 1}층`; }) }),
@@ -102,11 +111,16 @@ export const CHOICES = {
   floor: ['강마루', '원목마루', '강화마루', '포세린타일', '장판'], wall: ['실크벽지', '합지벽지', '친환경페인트'], heating: ['가스보일러 온수난방', '기름보일러 온수난방', '전기보일러 온수난방', '공기열 히트펌프 온수난방', '지열 히트펌프 온수난방']
 };
 const withCur = (list, cur) => list.includes(cur) ? list : [cur, ...list];
-export function housePanel({ store, commit, flip }) {
+/** 건물 종류. 지금 평면의 집·가게 수로 될 수 있는 것만 고를 수 있다 */
+function kindBox({ store, commit, say }, d) {
+  const now = useId(store.project), U = USES[now], units = unitsOf(d), why = useGap(units, now);
+  return [h('h3', '건물 종류'), field('종류', { id: 'pl-use', value: now, options: Object.entries(USES).map(([k, u]) => [k, u.name]), onchange: v => { const no = useGap(units, v); if (no) { say?.(no); document.getElementById('pl-use').value = now; return; } commit('건물 종류', (_, p) => { p.house.use = v; }); } }), h('p.sub', `${U.desc}. 법으로는 ${U.legal}. ${U.sale}.`), now !== 'house' && why && note('warn', why), now === 'house' && why && note('info', `평면에 집이 ${unitSummary(units).homes.length}채, 가게가 ${unitSummary(units).shops.length}칸 있어. 종류를 맞게 바꿔.`)];
+}
+export function housePanel({ store, commit, flip, say }) {
   const H = store.project.house, d = store.derived, R = H.roof, Fd = H.foundation, Fi = H.finishes, ed = (label, fn) => commit(label, (_, p) => fn(p.house)), top = d.mainRoof;
   const pick = (key, cur, on) => h('div.pick', { role: 'group' }, CHOICES[key].map(([v, l, t]) => h('button', { type: 'button', id: `pl-${key}-${v}`, 'aria-pressed': String(v === cur), onclick: () => v !== cur && on(v) }, h('b', l), h('small', t))));
   const col = (label, id, v, on) => field(label, { type: 'color', id, value: v, onchange: on });
-  return h('div.pn', h('div.pnh', h('h2', '집 전체')), section(store.project, d),
+  return h('div.pn', h('div.pnh', h('h2', '집 전체')), section(store.project, d), kindBox({ store, commit, say }, d),
     h('h3', '지붕'), pick('roof', R.type, v => ed('지붕 모양', q => { q.roof.type = v; if (v !== '평지붕' && !q.roof.pitch) q.roof.pitch = .4; })),
     R.type !== '평지붕' && h('div.two', field('경사', { id: 'pl-pitch', value: R.pitch, options: withCur([.15, .2, .3, .4, .5, .6, .8, 1], R.pitch).map(v => [v, `10칸 가서 ${fmt.n(v * 10, 1)}칸 오름 (${Math.round(Math.atan(v) * 180 / Math.PI)}도)`]), onchange: v => ed('지붕 경사', q => { q.roof.pitch = Number(v); }) }),
       mm('처마(벽 밖으로 나온 길이)', 'pl-over', R.overhang, v => ed('처마', q => { q.roof.overhang = G.clamp(v, 0, 1500); }), { min: 0, max: 1500, hint: R.overhang > 1000 ? '1m 넘는 부분은 건축면적에 들어가' : '600이면 비를 웬만큼 막아' }),

@@ -1,7 +1,8 @@
 // 그림판 아래 늘 보이는 '말로 고치기' 한 줄. 알아듣고 고치는 일은 talk.js, 여기는 입력·결과·되돌리기만.
 import { h, btn } from '../core/ui.js';
 import { clone, addFloor } from './geom.js';
-import { EXAMPLES, editByText, runCommands, askCommands } from './talk.js';
+import { isComplex } from '../data/uses.js';
+import { EXAMPLES, EXAMPLES_BUILDING, editByText, runCommands, askCommands } from './talk.js';
 const hasAI = () => typeof window.claude?.use === 'function';
 
 /** ctx = 평면 화면의 ctx. → {el, stop()} */
@@ -9,7 +10,7 @@ export function talkBar({ S, store, commit, stage, say, redraw }) {
   let dead = false, ctl = null, mark = null; // mark: 말로 고친 직후의 집. 그 뒤 손을 대면 되돌리기 단추를 거둔다
   const input = h('input', { id: 'pl-talk', type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'send', placeholder: '말로 고치기. 예: 주방 1m 넓혀 줘', 'aria-label': '말로 고치기' }), out = h('div.tk-out', { role: 'status' });
   const chip = (t, on) => h('button.tk-chip', { type: 'button', onclick: on }, t);
-  const idle = () => { mark = null; out.replaceChildren(h('div.tk-ex', EXAMPLES.map(t => chip(t, () => { input.value = t; send(); })))); };
+  const idle = () => { mark = null; out.replaceChildren(h('div.tk-ex', (isComplex(store.project) ? EXAMPLES_BUILDING : EXAMPLES).map(t => chip(t, () => { input.value = t; send(); })))); };
   const line = (cls, L) => L.length ? h('p.' + cls, L.join('. ').replace(/\.\.+/g, '.')) : '';
   async function floors(target) {
     const onDone = v => { S.floor = v?.floor ?? store.project.house.floors.length - 1; S.sel = null; redraw(); stage.fit(); out.replaceChildren(h('p.ok', `${S.floor + 1}층을 올렸어`), undoBtn()); mark = store.project.house; };

@@ -4,6 +4,8 @@ import { loadEngines, snapshot, reality, ym } from '../start/status.js';
 import { heroImage, elevationSVG } from '../start/hero.js';
 import { openWizard } from '../start/wizard.js';
 import { needBox } from '../start/need.js';
+import { useOf, isComplex } from '../data/uses.js';
+import { unitLine } from '../plan/drafts.js';
 import { beds, baths } from '../start/advise.js';
 import { upOrder } from '../data/second-floor.js';
 const fill = (el, ...kids) => el.replaceChildren(...kids.filter(Boolean)); // replaceChildren 은 false 를 글자로 찍는다
@@ -20,12 +22,12 @@ export async function mount(root, { store, go }) {
   /* ---------- 집 ---------- */
   function drawTitle() {
     const p = store.project, d = store.derived, n = d.floors.filter(f => f.rooms.length).length;
-    fill(title, h('h1', p.meta.name), h('p', n ? `${n}층 집. 침실 ${beds(d)}, 욕실 ${baths(d)}, 마당까지 ${fmt.m2(d.areas.site, 0)}.` : '아직 방이 없어. 견본으로 시작해.'),
+    fill(title, h('h1', p.meta.name), h('p', n && isComplex(p) ? `${n}층 ${useOf(p).name}. ${unitLine(d)}, 마당까지 ${fmt.m2(d.areas.site, 0)}.` : n ? `${n}층 집. 침실 ${beds(d)}, 욕실 ${baths(d)}, 마당까지 ${fmt.m2(d.areas.site, 0)}.` : '아직 방이 없어. 견본으로 시작해.'),
       h('div.s-act', p.meta.sample ? null : btn('평면 고치기', () => go('plan'), { icon: 'plan', kind: 'primary' }), btn('땅과 예산 넣기', wizard, { icon: 'site', disabled: !snap }), btn('3D로 둘러보기', () => go('model'), { icon: 'cube' })),
       p.meta.sample && h('p.s-sample', '지금 보이는 건 예시 집이야. 위에서 안을 고르면 네 집으로 바뀌어.'));
   }
   async function drawHero() {
-    const p = store.project, d = store.derived, key = JSON.stringify([p.house, p.site]); if (key === heroKey) return; heroKey = key; const tok = ++heroTok;
+    const p = store.project, d = store.derived, key = JSON.stringify([p.house, p.site]); if (key === heroKey) return; heroKey = key; const tok = ++heroTok; stage.classList.toggle('tall', d.floors.length > 2);
     if (!stage.firstChild) stage.append(elevationSVG(p, d));
     await new Promise(r => setTimeout(r, 60)); if (!alive || tok !== heroTok) return;
     const w = Math.max(280, stage.clientWidth), ht = Math.max(200, stage.clientHeight), { node, kind } = await heroImage(p, d, { w, h: ht });

@@ -1,5 +1,7 @@
 // 집 지을 때 만나는 사람들, 계약 전 점검, 건축주 책임. 비용은 추정 범위이고 확인일은 AS_OF.
 import { hasLift } from '../engine/lift.js';
+import { isComplex, useOf } from './uses.js';
+import { useFacts } from '../engine/uses-rules.js';
 export const AS_OF = '2026-12-30';
 export const GROUPS = [['paper', '서류·땅'], ['design', '설계·감독'], ['shell', '뼈대·겉'], ['inside', '속·설비'], ['finish', '마감·마당'], ['money', '돈·안전']];
 export const LEVEL = { must: ['fail', '꼭 필요'], cond: ['warn', '조건부'], opt: ['info', '있으면 좋아'], none: ['ok', '지금은 아냐'] };
@@ -13,6 +15,9 @@ export const SOURCES = {
   super: { text: '허가권자가 감리자를 골라 주는 제도에서 한 가족이 사는 단독주택은 빠져 있어. 다가구·다중주택은 들어가', law: '건축법 제25조 제2항, 시행령 제19조의2', url: 'https://www.law.go.kr/법령/건축법시행령', ok: true },
   join: { text: '산재·고용보험은 착공일부터 14일 안에 근로복지공단에 성립신고', law: '보험료징수법 제11조, 시행규칙 별지 제3호서식', url: 'https://www.law.go.kr/LSW/flDownload.do?flSeq=147897233&bylClsCd=110202', ok: true },
   late: { text: '신고를 미루다 사고가 나면 공단이 준 산재보험급여의 50%를 사업주에게 청구할 수 있어. 안 낸 보험료의 5배가 한도', law: '보험료징수법 제26조와 시행령(판례로 확인)', url: 'https://www.law.go.kr/LSW/precInfoP.do?precSeq=405820&mode=0', ok: true },
+  kind: { text: '다가구·빌라처럼 여러 집이 사는 건물은 작아도 건설사업자가 지어야 해. 200㎡ 이하 일반 가게는 직접 지을 수 있지만 학원, 병원, 어린이집 같은 업종이 들어오면 안 돼', law: '건설산업기본법 제41조, 시행령 제36조', url: 'https://www.law.go.kr/법령/건설산업기본법시행령', ok: true },
+  named: { text: '감리자를 허가권자가 지정하는 건물은 착공신고 전에 지정 신청을 내. 신청하면 7일 안에 지정하고, 지정된 사람은 마음대로 못 바꿔', law: '건축법 시행령 제19조의2, 시행규칙 제19조의3', url: 'https://www.law.go.kr/법령/건축법시행규칙', ok: true },
+  firejob: { text: '간이스프링클러나 경보설비 같은 소방시설은 등록한 소방시설업체가 설계하고 공사해. 소방서에 착공신고와 완공검사도 받아', law: '소방시설공사업법 제4조·제13조·제14조(조문 대조는 못 함)', url: 'https://www.law.go.kr/법령/소방시설공사업법', ok: false },
   tiny: { text: '아주 작은 직영공사(2,000만원 미만, 100㎡ 이하)도 산재 대상으로 넓어졌어. 고용보험은 작은 공사가 빠질 수 있으니 공단(1588-0075)에 확인', law: '고용노동부 보도자료', url: 'https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=7645', ok: false },
   work: { text: '일용직 근로내용 확인신고는 일한 달의 다음 달 15일까지. 건설업은 고용보험만 신고', law: '고용보험법 시행령, 근로복지공단 안내', url: 'https://www.comwel.or.kr/comwel/paym/empl/info/time.jsp', ok: true },
   tax: { text: '일용직 소득세 = (일당 - 15만원) × 6% × 45%. 지방소득세는 그 10%. 한 번에 뗄 세금이 1,000원 미만이면 안 떼', law: '소득세법 제47조·제59조·제86조·제129조', url: 'https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7703', ok: true },
@@ -33,6 +38,22 @@ const always = (lv, why) => () => [lv, why];
 /** x = {project, d, path(인허가 판정), c(예산항목 id)→원, t(공종 id)→기준가 원, self} · need → [단계, 이유] · cost → [낮게, 높게, 근거] */
 const T = (id, lo = .85, hi = 1.4) => x => [x.t(id) * lo, x.t(id) * hi, '우리 물량 기준가의 ' + Math.round(lo * 100) + '~' + Math.round(hi * 100) + '%'];
 const C = (id, lo = .7, hi = 1.6) => x => x.c(id) ? [x.c(id) * lo, x.c(id) * hi, '예산 화면 추정값에 폭을 준 값'] : null;
+
+/** 집이 여럿이거나 가게가 있는 건물이면 달라지는 [단계, 이유]와 물을 것. F = useFacts 결과 */
+const KIND = {
+  architect: (x, F) => ({ why: `${useOf(x.project).name} 설계는 건축사가 해야 해. 주차, 소방, 세대 면적까지 맞물려서 이런 건물을 해 본 사람이 좋아.`, ask: [`${useOf(x.project).name.replace(/\(.*\)$/, '')}를 최근에 몇 채 허가받았어?`, '주차 대수를 우리 시·군 조례로 다시 세어 줘?', '소방·전기·통신 도면 값이 들어 있어?', ...(F.nh ? ['세대별 전용·공용 면적표를 만들어 줘?'] : []), ...(x.path.designated ? ['감리자 지정 신청과 공사 중 설계자 참여 계약도 해 줘?'] : [])] }),
+  structure: (x, F) => F.piloti > .5 && F.floors >= 3 ? { level: 'must', why: `1층을 기둥으로 비운 ${F.floors}층이야. 구조기술사가 설계와 공사 중에 꼭 함께해야 해.`, ask: ['기둥이 위층 벽 밑에 바로 와?', '위층을 받치는 보(전이보) 철근을 현장에서 봐 줘?'] } : { level: 'must', why: `${F.floors}층 ${useOf(x.project).name}이야. 구조안전 확인서류가 있어야 착공신고가 돼.` },
+  super: x => x.path.designated ? { level: 'must', why: '이 건물은 시·군·구가 감리자를 골라 줘. 너는 지정 신청을 내고, 지정된 사람과 계약해.', when: '허가가 나오면 바로 지정 신청. 착공신고 전', check: '지정 통지서의 이름과 계약하는 사람이 같은지 봐. 감리비는 시·도 기준을 물어봐.', bad: ['설계한 사람이 감리까지 그냥 하겠다고 해', '시공사가 감리비를 대신 내겠다고 해'] } : {},
+  manager: x => x.path.selfBuild.ok ? {} : { level: 'none', why: '직접 지을 수 없는 건물이라 시공사가 기술인을 배치해.' },
+  fire: (x, F) => F.joint || F.ns && F.gross >= 400 ? { level: 'must', why: F.joint ? '빌라는 간이스프링클러와 서로 연결된 감지기가 의무야. 등록한 소방시설업체만 할 수 있어.' : '가게가 있는 400㎡ 이상 건물이라 경보설비가 들어가. 등록한 소방시설업체가 해야 해.', when: '허가 도면을 그릴 때부터', name: '소방시설업체', does: '소방 도면, 소방서 착공신고, 배관과 감지기, 완공검사.', check: '소방시설업 등록증(설계업과 공사업은 따로)을 봐.', cost: null, costNote: '층수와 집 수로 크게 달라. 두 곳에서 견적을 받아', ask: ['완공검사증명서까지 받아 줘?', '배관이 천장을 몇 cm 낮춰?', '다 지은 뒤 점검은 누가 해?'], bad: ['감지기만 달면 된다고 해', '배관을 천장 막은 뒤 하자고 해'] } : F.nh ? { level: 'must', why: `집 ${F.nh}채마다 소화기와 감지기를 집주인이 달아야 해.`, does: '집마다 방마다 감지기, 소화기. 계단실도 같이.' } : { level: 'cond', why: '가게 업종과 크기에 따라 소방시설이 늘어. 소방서에 업종을 말하고 물어봐.' },
+  tax: (x, F) => ({ level: 'cond', why: F.ns ? '가게 몫 공사비의 부가세를 돌려받으려면 착공 전에 사업자등록부터 물어봐야 해.' : F.joint ? '팔면 사업소득, 세놓으면 임대소득이야. 짓기 전에 물어야 세금을 줄일 수 있어.' : '세를 놓으면 해마다 신고가 생겨. 임대사업자 등록이 이득인지 짓기 전에 물어봐.', when: '건축허가를 받으면 바로', ask: ['짓고 팔 때와 세놓을 때 세금이 얼마나 달라?', ...(F.ns ? ['부가세를 언제까지 어떻게 돌려받아?'] : []), ...(F.nh ? ['임대사업자 등록을 하면 뭘 지켜야 해?'] : [])] }),
+  legal: (x, F) => F.joint ? { level: 'cond', why: `집${F.ns ? '과 가게' : ''} ${F.nh + F.ns}칸을 나눠 등기해야 해. 땅 몫(대지권)까지 맞춰야 해서 혼자 하기 어려워.`, does: '집마다 소유권보존등기와 대지권 등기.', cost: null, costNote: '칸 수로 달라져. 두 곳에서 견적을 받아', ask: ['한 칸당 얼마야?', '공용부분과 땅 몫은 어떻게 나눠?'] } : {}
+};
+/** 지금 건물에 맞춘 전문가 한 사람. 단독주택이면 원래 값 그대로 → {…전문가, level, why, cost} */
+export function expertFor(e, x) {
+  const [level, why] = e.need(x), base = { ...e, level, why }, o = isComplex(x.project) ? KIND[e.id]?.(x, useFacts(x.project, x.d)) : null, m = o ? { ...base, ...o, ask: [...(o.ask || []), ...(o.ask && e.ask ? e.ask.slice(0, 3) : e.ask || [])] } : base;
+  const c = o && 'cost' in o ? null : e.cost(x); return { ...m, cost: c && c[1] > 0 ? c : null };
+}
 
 export const EXPERTS = [
   E('lx', 'paper', 'prep', '경계측량(LX)', always('must', '담이나 논둑은 진짜 경계가 아닐 때가 많아. 집을 5cm만 넘겨 지어도 이웃과 소송이야.'), { when: '설계 시작 전', does: '땅 모서리에 말뚝을 박아 줘.', check: '한국국토정보공사(LX)나 등록된 지적측량업체만 해. 신청은 온라인이나 시·군 지적 창구.', look: ['lx'],
@@ -98,3 +119,11 @@ export const BASE_QUESTIONS = [
   ['ord', '우리 시·군 조례에서 건폐율, 용적률, 대지 안의 공지, 조경 기준이 이 계획과 맞는지 확인해 주십시오.'], ['struct', '구조안전 확인서를 직접 작성하시는지, 구조기술사 협력이 필요한지 알려 주십시오.'],
   ['visit', '기초, 골조, 단열, 준공 단계의 현장 점검을 맡아 주실 수 있는지와 회당 비용을 알려 주십시오.'], ['change', '공사 중 도면 변경이 생기면 처리 방법과 비용을 알려 주십시오.'], ['file', '최종 도면의 CAD 원본과 PDF를 제공하시는지 알려 주십시오.']
 ];
+
+/** 집이 여럿이거나 가게가 있는 건물이면 더 물을 것 */
+export const kindQuestions = (project, d, path) => { if (!isComplex(project)) return []; const F = useFacts(project, d);
+  return [['k-park', '부설주차장 대수를 우리 시·군·구 조례로 다시 산정하고, 배치가 가능한지 알려 주십시오.'], ...(F.nh ? [['k-unit', '세대(가구)별 전용면적과 공용면적의 산정표를 작성해 주시는지 알려 주십시오.'], ['k-noise', '세대 간 경계벽과 층간 바닥의 차음 구조를 어떻게 계획하시는지 알려 주십시오.']] : []),
+    ['k-fire', '소방시설 설계와 소방서 협의가 업무 범위와 설계비에 포함되는지 알려 주십시오.'], ...(path?.designated ? [['k-super', '허가권자 지정 감리 신청 절차와 예상 감리비, 설계자의 건축과정 참여 비용을 알려 주십시오.']] : []), ...(F.ns ? [['k-shop', '1층에 입점 가능한 업종(제1종·제2종 근린생활시설)과 편의시설 설치 기준을 확인해 주십시오.']] : []), ...(F.joint ? [['k-split', '구분등기에 필요한 집합건축물대장 도면과 면적표를 작성해 주시는지 알려 주십시오.']] : [])]; };
+
+/** 누가 지어야 하나 한 줄. 단독주택이면 '' */
+export const builderNote = (project, path) => !isComplex(project) ? '' : path.selfBuild.ok ? `${useOf(project).name}이고 200㎡ 이하라 직접 지을 수 있어. 학원, 병원, 어린이집이 들어오면 안 돼. 감리자는 시·군·구가 골라.` : `${useOf(project).name} 지금 크기는 직접 못 지어. 등록된 시공사(건설사업자) 한 곳과 공사 전체를 계약해. 아래 팀들은 시공사가 부르니, 시공사를 고를 때 물어볼 것으로 봐.${path.designated ? ' 감리자는 시·군·구가 골라.' : ''}`;

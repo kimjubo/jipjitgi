@@ -2,6 +2,9 @@
 // chk: 2026-12-30에 공식 사이트(gov.kr·easylaw.go.kr·law.go.kr 등) 검색 결과로 확인한 항목. 원문 페이지를 직접 연 것은 아니다.
 // chk가 없는 항목의 수수료·기간은 '기준값, 확인 필요'다. src: 확인에 쓴 공식 페이지.
 import { hasLift } from '../engine/lift.js';
+import { isComplex } from './uses.js';
+import { useFacts, parkingFor } from '../engine/uses-rules.js';
+import { useDocs } from '../docs/uses-docs.js';
 export const DOCS_AS_OF = '2026-12-30';
 export const PHASES = [
   { id: 'look', name: '땅 사기 전', desc: '계약금 보내기 전에 여기까지. 대부분 집에서 뗄 수 있어' },
@@ -42,7 +45,8 @@ export const CONDS = [
 export const condDefaults = () => Object.fromEntries(CONDS.map(c => [c.k, c.init]));
 export function docContext(project, d, pp, cond = {}) {
   const s = project.site, A = d.areas, c = { ...condDefaults(), ...cond }, heat = project.house.finishes.heating || '';
-  return { ...c, s, A, H: project.house, pp, report: pp.type === '건축신고', self: c.mode === 'self' && pp.selfBuild.ok, farm: FARM.includes(s.landCategory), forest: s.landCategory === '임야', dev: s.landCategory !== '대' || s.slopePct > 10,
+  const many = isComplex(project) ? { F: useFacts(project, d), park: parkingFor(project, d).cars } : {}; // 단독주택이 아니면 집·가게 수를 같이 넘긴다
+  return { ...many, ...c, s, A, H: project.house, pp, report: pp.type === '건축신고', self: c.mode === 'self' && pp.selfBuild.ok, farm: FARM.includes(s.landCategory), forest: s.landCategory === '임야', dev: s.landCategory !== '대' || s.slopePct > 10,
     gasUse: c.gas || (/가스/.test(heat) ? 'maybe' : 'none'), lift: hasLift(project), well: s.water === '지하수', septic: s.sewer !== '공공하수도' };
 }
 const Y = why => ['need', why], M = why => ['maybe', why], N = why => ['no', why], all = why => () => Y(why || '집을 새로 지으면 누구나');
@@ -168,4 +172,4 @@ D('keep-box', 'move', '집 서류 보관함', { who: '건축주', where: '집', 
 export const DOCS = L;
 export const NEED = { need: ['warn', '필요'], maybe: ['info', '확인'], no: ['', '해당 없음'] };
 /** 모든 서류에 판정을 붙인다 → [{...doc, title, state, why}] */
-export function judgeDocs(ctx) { return DOCS.map(x => { const [state, why] = x.when(ctx); return { ...x, title: x.nameOf ? x.nameOf(ctx) : x.name, state, why }; }); }
+export function judgeDocs(ctx) { const list = DOCS.map(x => { const [state, why] = x.when(ctx); return { ...x, title: x.nameOf ? x.nameOf(ctx) : x.name, state, why }; }); return ctx.F ? useDocs(list, ctx) : list; }

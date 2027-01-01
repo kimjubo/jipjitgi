@@ -1,6 +1,6 @@
 // node test/lift.mjs : 엘리베이터 — 전 층 같은 자리, 바닥 구멍, 도면·법·돈·공정·서류 반영, 빼면 사라짐
 import assert from 'assert';
-import { defaultProject, derive, ROOM_TYPES } from '../js/core/model.js'; import { TEMPLATES } from '../js/data/templates.js'; import { addFloor, clone } from '../js/plan/geom.js'; import { raisePlans } from '../js/plan/upstairs.js';
+import { defaultProject, derive, ROOM_TYPES } from '../js/core/model.js'; import { HOMES } from '../js/data/templates.js'; import { addFloor, clone } from '../js/plan/geom.js'; import { raisePlans } from '../js/plan/upstairs.js';
 import { addLift, removeLift } from '../js/plan/lift.js'; import { LIFT, hasLift, liftOf, liftShafts, liftHoles } from '../js/engine/lift.js'; import { computeBOQ } from '../js/engine/boq.js'; import { computeCost } from '../js/engine/cost.js'; import { computeSchedule } from '../js/engine/schedule.js';
 import { checkRules, permitPath } from '../js/engine/rules.js'; import { checkStructure } from '../js/engine/structure.js'; import { floorHoles } from '../js/export/solid.js'; import { buildIFC } from '../js/export/ifc.js'; import { planDXF } from '../js/drawings/dxf.js'; import { allSheets } from '../js/drawings/index.js';
 import { docContext, judgeDocs } from '../js/data/docs.js'; import { baselines } from '../js/team/scope.js'; import { mine } from '../js/build/logic.js';
@@ -26,7 +26,7 @@ let kept; for (const sys of ['목구조', '철근콘크리트', '경량철골', 
   const u = raisePlans(q); assert(u.plans.length, `기본집 ${sys} ${n}층`); q = { ...q, house: { ...q.house, floors: u.plans[0].floors } }; assert.equal(q.house.floors.length, n); const p = full(clone(q), `기본 ${sys} ${n}층`); assert(p || sys === '조적', `기본 ${sys} ${n}층에 못 놓았어`); if (n === 5 && sys === '목구조') kept = p; } }
 console.log('통과 기본집 2~5층');
 // 견본: 윗층 만들기로 2층, 그걸 그대로 쌓아 5층. 자리가 없는 집은 까닭이 나온다
-let ok = 0; const no = [], done = []; for (const T of TEMPLATES) { let p = grow(T, 1); if (p.house.floors.length < 2) { const u = raisePlans(p); if (!u.plans.length) { no.push(T.id + ' 윗층 없음'); continue; } p = { ...p, house: { ...p.house, floors: u.plans[0].floors } }; }
+let ok = 0; const no = [], done = []; for (const T of HOMES) { let p = grow(T, 1); if (p.house.floors.length < 2) { const u = raisePlans(p); if (!u.plans.length) { no.push(T.id + ' 윗층 없음'); continue; } p = { ...p, house: { ...p.house, floors: u.plans[0].floors } }; }
   for (const n of [p.house.floors.length, 5]) { while (p.house.floors.length < n) addFloor(p.house.floors, 'copy'); full(clone(p), `${T.id} ${n}층`) ? ok++ : no.push(`${T.id}-${n}`); } }
 console.log('통과 견본', ok, '못 놓음', no.join(', ') || 0); assert(ok >= no.length * 2);
 { // 도면·내보내기

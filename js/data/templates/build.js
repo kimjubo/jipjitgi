@@ -24,14 +24,16 @@ const WIN = {
   cook: ['미서기창', 900, 1200],  // 싱크대 앞
   tilt: ['프로젝트창', 1200, 900],
   bath: ['프로젝트창', 600, 1600],
-  fix: ['고정창', 2100, 100]
+  fix: ['고정창', 2100, 100],
+  show: ['고정창', 2300, 100]     // 가게 앞 통유리. 층고가 높은 1층에만
 };
-const DOOR = { hinge: '여닫이문', slide: '미닫이문', front: '현관문', mid: '중문' };
+const DOOR = { hinge: '여닫이문', slide: '미닫이문', front: '현관문', mid: '중문', glass: '유리문' };
 
 /**
  * floor(번호, 방들, 문·창들, 설정)
  * 방: [열쇠, 이름, 종류, x, y, w, h]
  * 문·창: ['hinge'|'slide'|'mid', 방, 방, 폭, 자리, flip] · ['open', 방, 방, 폭(없으면 양끝 200 남김), 자리]
+ *        ['front', 방, 방, 폭, 자리] = 공용 복도와 집 사이 현관문(집의 경계) · ['glass', 방, 'S', 1800] = 가게 유리문
  *        ['front'|'hinge'|'slide', 방, 'N|S|E|W', 폭, 자리] · ['big'|'mid'|…, 방, 'N|S|E|W', 폭, 자리, 높이, 창턱]
  */
 export function floor(n, rooms, items, { height = 2900, ceiling = 2400 } = {}) {
@@ -48,8 +50,8 @@ export function floor(n, rooms, items, { height = 2900, ceiling = 2400 } = {}) {
 }
 
 /** house 껍데기. 안 적은 칸은 앱 기본값과 같고, 기초 깊이만 앱 구조 점검의 중부2 동결심도 가정(1.0m)에 맞췄다 */
-export function house(floors, { system = '목구조', pos = { x: 4000, y: 5000 }, roof = {}, foundation = {}, finishes = {} } = {}) {
-  return { system, pos, floors,
+export function house(floors, { use = 'house', system = '목구조', pos = { x: 4000, y: 5000 }, roof = {}, foundation = {}, finishes = {} } = {}) {
+  return { use, system, pos, floors,
     roof: { type: '박공', pitch: 0.4, overhang: 600, ridge: 'x', low: 'S', ...roof },
     foundation: { type: '매트기초', height: 400, depth: 1000, thick: 300, ...foundation },
     finishes: { ext: '시멘트사이딩', extColor: '#f2f0ea', roof: '컬러강판', roofColor: '#3a3d42', floor: '강마루', wall: '실크벽지', heating: '가스보일러 온수난방', ...finishes } };

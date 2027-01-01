@@ -1,8 +1,10 @@
 // 이 땅에 얼마나 지을 수 있나. 순수 함수(DOM 금지), 길이 mm, 넓이 ㎡.
 // 계산은 "북쪽이 +u, 옆이 +v"인 좌표에서 한다. v마다 북쪽으로 뻗은 줄을 그어 집을 놓을 수 있는 구간만 남기고, 줄 넓이를 더하면 넓이가 된다.
 import { polyArea, wallThickness, MAX_FLOORS } from '../core/model.js';
-import { northVec, roadNeeds, effectiveSite, sunNeed } from '../engine/sitegeo.js';
-import { limits, parkingNeed } from '../engine/rules.js';
+import { northVec, roadNeeds, effectiveSite, sunNeed, roadShare } from '../engine/sitegeo.js';
+import { limits } from '../engine/rules.js';
+import { parkingAt, useFacts, HOME_MAX } from '../engine/uses-rules.js';
+import { isComplex, useOf } from '../data/uses.js';
 
 export const PARAPET = 600; // 평지붕 난간벽(core/model.js와 같은 값)
 export { MAX_FLOORS };
@@ -22,11 +24,11 @@ function cutConvex(P, v) {
   return us.length > 1 ? [Math.min(...us), Math.max(...us)] : null;
 }
 /** 땅을 북쪽 기준 좌표로 돌리고 변마다 띄울 거리를 붙인다. half=벽 두께 절반(넓이는 벽 중심선으로 세니까 더 물러난다) */
-function frame(site, half, gap) {
+function frame(site, half, gap, share = 1, front = 0) {
   const n = northVec(site.north || 0), s = [-n[1], n[0]], to = p => [p[0] * n[0] + p[1] * n[1], p[0] * s[0] + p[1] * s[1]], back = (u, v) => [u * n[0] + v * s[0], u * n[1] + v * s[1]];
   const P = site.poly.map(to), needs = roadNeeds(site);
   const E = P.map((a, i) => { const b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, r = needs.find(q => q.edge === i), slant = Math.max(.2, Math.abs(b[1] - a[1]) / L), nm = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
-    return { a, b, nm, r: (r ? r.retreat : gap) + half, road: r ? r.width / slant : 0, more: half / slant }; });
+    return { a, b, nm, r: (r ? r.retreat + front : gap) + half, road: r ? share * r.width / slant : 0, more: half / slant }; });
   return { P, E, back };
 }
 /** v줄에서 놓을 수 있는 구간들. need=북쪽으로 띄울 거리(0이면 안 따짐) */
@@ -56,23 +58,30 @@ function region(F, need) {
 }
 
 /* ---------- 한도 ---------- */
-/** gap=이웃 경계에서 띄울 거리(mm, 0이면 법 최소), fh=한 층 높이(mm, 0이면 지금 집 1층) */
-export function capacity(project, { gap = 0, fh = 0 } = {}) {
+/** gap=이웃 경계에서 띄울 거리(mm, 0이면 법 최소), fh=한 층 높이(mm, 0이면 지금 집 1층). d=derive(project) 를 주면 주차 대수와 종류 한도를 지금 평면의 집·가게 비율로 어림한다 */
+export function capacity(project, { gap = 0, fh = 0, d = null } = {}) {
   const s = project.site, H = project.house, half = wallThickness(H.system, true, s.climate) / 2, L = limits(s), net = Math.max(0, effectiveSite(s)), solar = isSolar(s.zone);
-  const useGap = Math.max(+gap || 0, minGap(s.zone)), floorH = fh || H.floors[0]?.height || 2900, legal = floorCap(s.zone), top = legal || MAX_FLOORS, F = frame(s, half, useGap), seen = new Map();
+  const useGap = Math.max(+gap || 0, minGap(s.zone)), floorH = fh || H.floors[0]?.height || 2900, legal = floorCap(s.zone), top = legal || MAX_FLOORS, joint = roadShare(project) < 1, F = frame(s, half, useGap, roadShare(project), joint ? 1000 : 0), seen = new Map();
   const at = need => { if (!seen.has(need)) seen.set(need, region(F, need)); return seen.get(need); }, open = at(0);
   const levels = Array.from({ length: top }, (_, i) => { const h = H.foundation.height + (i + 1) * floorH + PARAPET, need = solar ? sunNeed(h) : 0; return { n: i + 1, top: h, need, ...at(need) }; });
   const bcrCap = net * L.bcr / 100, farCap = net * L.far / 100, floor1 = Math.min(bcrCap, levels[0].area), sum = (n, flat) => levels.slice(0, n).reduce((a, l) => a + Math.min(floor1, flat ? open.area : l.area), 0);
   const maxGross = levels.map((_, i) => Math.min(farCap, sum(i + 1))), gross = maxGross[top - 1], floors = Math.max(1, maxGross.findIndex(g => g >= gross - .05) + 1);
   const why1 = bcrCap <= levels[0].area ? 'bcr' : open.area - levels[0].area > .05 && Math.min(bcrCap, open.area) - levels[0].area > .05 ? 'sun' : 'gap';
   const why = gross >= farCap - .05 ? 'far' : sum(top, true) - sum(top) > .05 ? 'sun' : legal ? 'floors' : 'app';
-  return { site: polyArea(s.poly) / 1e6, net, limits: L, solar, half, gap: useGap, fh: floorH, base: H.foundation.height, legal, top, levels, open, bcrCap, farCap, floor1, maxGross, gross, floors, why1, why, frame: F };
+  const use = isComplex(project) ? { name: useOf(project).name, ...useCap(project, d, top, maxGross) } : null;
+  return { use, cars: (g, n) => parkingAt(project, g, n, d), site: polyArea(s.poly) / 1e6, net, limits: L, solar, half, gap: useGap, fh: floorH, base: H.foundation.height, legal, top, levels, open, bcrCap, farCap, floor1, maxGross, gross, floors, why1, why, frame: F };
+}
+/** 종류별 최대: 집 층수·집 넓이 한도까지 친 층과 연면적 → {floors, gross, why} */
+function useCap(project, d, top, maxGross) {
+  const U = useOf(project), F = d ? useFacts(project, d) : null; if (!U.homes[1]) return { floors: top, gross: maxGross[top - 1], why: '가게만 있으면 집 한도는 안 따져. 땅 기준만 봐.' };
+  const low = U.shops[0] || F?.piloti > .5 && !F.homeDown ? 1 : 0, floors = Math.min(top, HOME_MAX.floors + low), land = maxGross[floors - 1], part = F?.real && F.nh && F.ns ? F.homeArea / F.gross : low && U.shops[0] ? (floors - 1) / floors : 1, kind = HOME_MAX.area / (part || 1);
+  return { floors, gross: Math.min(land, kind), why: `집이 있는 층은 ${HOME_MAX.floors}개까지, 집 넓이는 다 더해 ${HOME_MAX.area.toLocaleString('ko-KR')}㎡ 미만이야.${low ? ` 1층 ${U.shops[0] ? '가게' : '필로티 주차장'}는 층수에서 빼.`.replace('주차장는', '주차장은') : ''} ${land <= kind ? '이 땅에서는 땅 기준이 먼저 걸려.' : '이 땅에서는 집 넓이 한도가 먼저 걸려.'}` };
 }
 /** 층수 n, 연면적 want로 지으면 → 층별 바닥과 비율. 바닥은 위층까지 올라가는 자리부터 채운다 */
 export function pick(cap, n, want) {
   n = Math.min(cap.top, Math.max(1, Math.round(n))); const max = cap.maxGross[n - 1], gross = Math.max(0, Math.min(max, want)), L = cap.levels.slice(0, n), sum = p => L.reduce((a, l) => a + Math.min(p, l.area), 0);
   let lo = 0, hi = cap.floor1; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (sum(m) < gross) lo = m; else hi = m; }
-  const plates = L.map(l => Math.min(hi, l.area)), cars = parkingNeed(gross);
+  const plates = L.map(l => Math.min(hi, l.area)), cars = cap.cars(gross, n);
   return { n, gross, max, plates, floor1: plates[0], bcr: cap.net ? plates[0] / cap.net * 100 : 0, far: cap.net ? gross / cap.net * 100 : 0, top: L[n - 1].top, cars, carArea: cars * 12.5 };
 }
 /** 한도를 막는 것 한 줄 */

@@ -2,6 +2,8 @@
 // 필드: cal(work|office|cure) rain/cold(날씨 민감) concrete(겨울 회피 대상) hold(멈춤점) check(확인 항목) basis(기간 근거)
 const up = (q, rate, base = 0) => Math.max(1, Math.ceil(base + q / rate));
 import { liftOf } from './lift.js';
+import { complexOf } from './boq/complex.js';
+import { complexTasks } from './schedule-complex.js';
 const RURAL = /관리지역|농림|자연환경/;
 
 /** 신고/허가 간이 판정(건축법 제14조). 정밀 판정은 rules.js permitPath */
@@ -174,5 +176,5 @@ export function buildTasks(project, d, opts = {}) {
   add('approval','z_reg','소유권 보존등기','건축주·법무사',5,['z_tax'],{ cal:'office', tip:'집이 처음으로 네 이름이 되는 날이야. 직접 해도 돼' });
   add('approval','z_bake','난방 틀고 환기(베이크아웃)','건축주',5,['x_clean'],{ cal:'cure', tip:'새 집 냄새 빼기. 데우고, 활짝 열고, 다시 데워' });
   add('approval','z_move','입주','건축주',1,['z_apply','z_bake'],{ tip:'열쇠를 바꾸고 공사 때 쓰던 비밀번호를 지워' });
-  return L;
+  const x = complexOf(project, d); return x ? complexTasks(L, { x, project, d, F, G, rc, light, baths }) : L;
 }

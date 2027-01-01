@@ -1,5 +1,8 @@
 // checkRules가 다루지 않는 조문을 지금 프로젝트 숫자에 대입한다. id → {status, text}
 import { hasLift } from '../engine/lift.js';
+import { isComplex, useOf } from '../data/uses.js';
+import { useFacts, parkingFor } from '../engine/uses-rules.js';
+import { permitPath } from '../engine/rules.js';
 const n = (v, d = 1) => Number(v).toLocaleString('ko-KR', { maximumFractionDigits: d });
 const FARM = ['전', '답', '과수원'];
 const r = (status, text) => ({ status, text });
@@ -22,7 +25,7 @@ const windows = (p, d) => { const w = nearWindows(p, d);
     : r('ok', '이웃 쪽 경계에서 2m 안을 보는 창이 없어.'); };
 const small = d => d.areas.gross <= 200;
 
-export const MINE = {
+const BASE = {
   'act-14': (p, d) => r('info', `연면적 ${n(d.areas.gross)}㎡, ${d.areas.floors}층. 신고로 접수했다면 1년 안에 착공해.`),
   'act-22': () => r('info', '사용승인서를 받기 전에는 이사 날짜를 잡지 마. 전기, 가스, 정화조 검사 서류를 미리 모아.'),
   'act-24': (p, d) => small(d) ? r('info', `연면적 ${n(d.areas.gross)}㎡라 직영이면 현장관리인 1명을 정해야 해. 착공신고 전에 계약해.`) : r('info', '200㎡를 넘어서 건설사업자가 지어야 해. 현장관리인 대신 건설사가 기술인을 배치해.'),
@@ -59,3 +62,28 @@ export const MINE = {
   ...Object.fromEntries(['lift-27', 'lift-28', 'lift-29', 'lift-30', 'lift-31', 'lift-32', 'lift-82'].map(id => [id, p => hasLift(p) ? null : r('ok', '엘리베이터가 없어서 해당 없어.')])),
   'taxd-28': (p, d) => hasLift(p) || d.areas.gross > 331 || d.areas.site > 662 ? null : r('ok', `연면적 ${n(d.areas.gross)}㎡, 대지 ${n(d.areas.site)}㎡, 엘리베이터 ${hasLift(p) ? '있음' : '없음'}. 걸리는 크기가 아니야.`)
 };
+
+/* ---------- 집이 여럿이거나 가게가 있는 건물 ---------- */
+const kindName = p => useOf(p).name, many = F => [F.nh && `집 ${F.nh}채`, F.ns && `가게 ${F.ns}칸`].filter(Boolean).join(', ');
+const USE = {
+  'act-24': (p, d, F, pp) => pp.selfBuild.ok ? r('info', `연면적 ${n(d.areas.gross)}㎡ 가게 건물이라 직영이면 현장관리인 1명을 정해야 해.`) : r('info', `${kindName(p)}, 연면적 ${n(d.areas.gross)}㎡. 건설사업자가 지어야 하니 건설사가 기술인을 배치해.`),
+  'act-25': (p, d, F, pp) => r('info', pp.supervision + '.'),
+  'dec-19-2': (p, d, F, pp) => pp.designated ? r('warn', '이 건물은 시·군·구가 감리자를 골라. 허가가 나오면 바로 지정 신청부터 해.') : r('info', '허가권자 지정 대상은 아니야. 감리자를 직접 골라 계약해.'),
+  'cia-41': (p, d, F, pp) => r(pp.selfBuild.ok ? 'ok' : 'info', pp.selfBuild.why + '.'),
+  'cia-36': (p, d, F, pp) => F.nh ? r('info', '집이 들어 있어서 이 목록보다 제41조가 먼저야. 위 판정은 제41조를 봐.') : r(pp.selfBuild.ok ? 'warn' : 'info', pp.selfBuild.ok ? '직접 지을 수 있는 크기야. 학원, 유치원, 병원처럼 목록에 있는 업종은 한 칸도 넣지 마.' : pp.selfBuild.why + '.'),
+  'dec-27-2': () => r('ok', '이 크기의 건물은 공공 광장을 만들 의무가 없어.'),
+  'dec-34': (p, d) => r('info', `${d.areas.floors}층. 제일 먼 방에서 같이 쓰는 계단까지 30m 안인지 봐. 계단이 두 개 필요한지도 확인해.`),
+  'dec-56': (p, d) => r(d.areas.floors >= 3 ? 'warn' : 'info', d.areas.floors >= 3 ? `${d.areas.floors}층 ${kindName(p)}라서 기둥, 보, 바닥이 내화구조여야 해. 법규 판정표의 내화구조 줄을 봐.` : `${d.areas.floors}층이야. 2층 집 합계가 400㎡ 이상이면 내화구조로 해.`),
+  'act-64': (p, d) => r('ok', `${d.areas.floors}층 ${n(d.areas.gross)}㎡라 승강기 의무는 아니야. 4층부터는 세입자와 짐을 생각해서 다는 게 좋아.`),
+  'dec-91-3': (p, d, F) => F.piloti > .5 && d.areas.floors >= 3 ? r('warn', `1층을 기둥으로 비운 ${d.areas.floors}층이라 구조기술사가 꼭 함께해야 해.`) : d.areas.floors >= 6 ? r('warn', '6층 이상이라 구조기술사가 꼭 함께해야 해.') : r('ok', `${d.areas.floors}층이고 필로티가 없어서 보통 의무는 아니야.`),
+  'taxd-28': () => r('info', '집이 여러 채면 한 채씩 따져. 주인집이 아주 크면 세무사에게 물어봐.'),
+  'firesys-10': (p, d, F) => !F.nh ? r('info', '집이 없는 건물이라 이 조문 대신 별표 4의 소방시설을 달아.') : F.joint ? r('info', `${F.nh}세대. 이 감지기에 더해 별표 4의 간이스프링클러와 연동형 감지기가 필요해.`) : r('warn', `${F.nh}가구. 집주인이 집마다 소화기와 감지기를 달아야 해.`),
+  'hc-27': (p, d, F) => { const P = parkingFor(p, d), h = P.parts.find(x => x.name === '집'); return h ? r('info', `집 몫은 ${h.why}. 건물 전체로는 ${P.cars}대야(${P.tier} 기준).`) : r('ok', '집이 없어서 해당 없어. 가게는 200㎡마다 1대로 세.'); },
+  'fire-b4': (p, d, F) => F.joint ? r('warn', `${F.nh}세대 빌라라서 간이스프링클러와 서로 연결된 감지기를 꼭 달아.`) : r('info', `${kindName(p)}는 간이스프링클러가 크기만으로 걸리지 않아. 소화기와 경보설비는 법규 판정표를 봐.`),
+  'fire-b2': (p, d, F) => F.joint ? r('info', `집 넓이 합계 ${n(F.homeArea)}㎡라 소방법에서는 ${F.homeArea > 660 ? '연립주택' : '다세대주택'}이야.`) : r('ok', '공동주택이 아니라 해당 없어.'),
+  'cond-56': (p, d, F) => F.joint ? r('warn', `${many(F)}을 한꺼번에 등록해. 사용승인 날부터 한 달을 달력에 적어.`.replace('채을', '채를')) : r('ok', '한 사람 소유 건물이라 일반건축물대장이야.'),
+  'rent-5': (p, d, F) => F.nh ? r('info', `${many(F)}. 세를 놓을 거면 세무사와 계산한 뒤에 골라.`) : r('ok', '세놓을 집이 없어.')
+};
+const ONLY = ['hc-27', 'fire-b4', 'fire-b2', 'fire-7', 'cia-36', 'kind-multi', 'kind-joint', 'kind-shop', 'dec-34-2', 'dec-53', 'hc-14', 'esc-15-2', 'esc-18-2', 'easy-b1', 'cond-1', 'cond-56', 'rent-5'];
+const pick = id => (p, d) => isComplex(p) ? USE[id] ? USE[id](p, d, useFacts(p, d), permitPath(p, d)) : BASE[id]?.(p, d) ?? null : BASE[id] ? BASE[id](p, d) : ONLY.includes(id) ? r('ok', id === 'esc-18-2' ? '한 집만 사는 단독주택은 보통 안 챙기지만 법 문장에서 빼 준다는 말은 못 찾았어. 2층부터 길 쪽 창 하나를 크게 내면 안전해.' : '한 집만 사는 단독주택이라 해당 없어. 다가구, 빌라, 가게로 바꾸면 다시 봐.') : null;
+export const MINE = Object.fromEntries([...new Set([...Object.keys(BASE), ...Object.keys(USE), ...ONLY])].map(id => [id, pick(id)]));

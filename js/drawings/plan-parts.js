@@ -76,13 +76,13 @@ export function drawOpening(o, w, f, V, tag) {
   } else {
     const { v, h } = doorSwing(o, w, f), J = 40;
     s += R(-W / 2, -T / 2, -W / 2 + J, T / 2, { w: LW.thin, fill: '#fff' }) + R(W / 2 - J, -T / 2, W / 2, T / 2, { w: LW.thin, fill: '#fff' });
-    if (w.ext || /중문/.test(o.style)) s += L(-W / 2, -T / 2, W / 2, -T / 2, { w: LW.hair }) + L(-W / 2, T / 2, W / 2, T / 2, { w: LW.hair }); // 문턱·바닥 경계
+    if (w.ext || /중문|유리문/.test(o.style)) s += L(-W / 2, -T / 2, W / 2, -T / 2, { w: LW.hair }) + L(-W / 2, T / 2, W / 2, T / 2, { w: LW.hair }); // 문턱·바닥 경계
     if (isSlide(o.style)) {
       if (/중문|연동/.test(o.style)) { const m = (W - 2 * J) / 3; for (let i = 0; i < 3; i++) s += R(-W / 2 + J + i * m - (i ? 20 : 0), -48 + i * 34, -W / 2 + J + (i + 1) * m, -20 + i * 34, { w: LW.thin, fill: '#fff' }); }
       else { const y = v * (T / 2 + 25), x = h < 0 ? W * 0.62 : -W * 0.62; s += R(x - W / 2, y - 18, x + W / 2, y + 18, { w: LW.thin, fill: '#fff' }) + L(-W / 2, y, W / 2, y, { w: LW.hair, dash: 'hidden' }); }
     } else {
       const leaf = (hx, len, d) => { const y = v * T / 2, p = P(hx, y + v * len), q = P(hx + d * len, y), sw = ((hz ? 1 : -1) * d * v > 0) ? 0 : 1; return poly([P(hx, y), P(hx + d * 38, y), P(hx + d * 38, y + v * len), P(hx, y + v * len)], { w: LW.main, fill: '#fff' }) + path(`M${p[0].toFixed(3)} ${p[1].toFixed(3)}A${len * k} ${len * k} 0 0 ${sw} ${q[0].toFixed(3)} ${q[1].toFixed(3)}`, { w: LW.hair }); };
-      const cw = W - 2 * J; s += /양개|양여닫이/.test(o.style) ? leaf(-W / 2 + J, cw / 2, 1) + leaf(W / 2 - J, cw / 2, -1) : leaf(h * (W / 2 - J), cw, -h);
+      const cw = W - 2 * J; s += /양개|양여닫이/.test(o.style) || (o.style === '유리문' && W >= 1500) ? leaf(-W / 2 + J, cw / 2, 1) + leaf(W / 2 - J, cw / 2, -1) : leaf(h * (W / 2 - J), cw, -h);
     }
   }
   if (tag) { const p = tagPos(o, w, f, V); s += circle(p[0], p[1], 2.1, { w: LW.thin, fill: '#fff' }) + text(p[0], p[1], tag, { size: tag.length > 2 ? 1.6 : 1.9, mid: true }); }
@@ -149,6 +149,10 @@ export function furnish(r, f, project) {
     case 'dress': case 'storage': { const d = r.type === 'dress' ? 580 : 400, c = cheapest(byLen, 2100, d); if (c && c.L >= 600) q.items.push({ kind: r.type === 'dress' ? 'hanger' : 'shelf', side: c.s, u: c.a, w: c.L, d, box: q.at(c.s, c.a, 0, c.L, d), solid: true, draw: true }); break; }
     case 'master': case 'bed': { const big = r.type === 'master' && r.area > 11, w = big ? 1600 : r.area > 7 ? 1200 : 1000; q.put('bed', w, 2000, { sides: nodoor, height: 1000, pref: big ? 'mid' : 'end', front: 0, solid: true }); break; }
     case 'study': q.put('desk', 1400, 700, { sides: byLen, height: 750, pref: 'mid' }); break;
+    case 'shop': { const back = q.wins.S.length || q.block.length ? nodoor : byLen; // 카운터는 안쪽 벽, 진열장은 옆벽, 탁자는 가운데
+      q.put('bar', Math.min(2400, q.I.w * .5), 650, { sides: back, height: 1100, pref: 'end', front: 700 }); for (const s of nodoor) { if (q.put('showcase', Math.min(2000, q.len(s) * .4), 450, { sides: s, height: 1500, pref: 'mid' })) break; }
+      for (let i = 0; i < Math.min(6, Math.max(1, Math.floor(r.area / 11))); i++) { const b = q.free(1700, 750, 450); if (!b) break; q.items.push({ kind: 'cafe', side: 'N', u: b.x - q.I.x, w: b.w, d: b.h, box: b, solid: false, draw: true }); } break; }
+    case 'office': { for (let i = 0; i < Math.min(8, Math.max(1, Math.floor(r.area / 8))); i++) { const b = q.free(1400, 1300, 350); if (!b) break; q.items.push({ kind: 'work', side: 'N', u: b.x - q.I.x, w: b.w, d: b.h, box: b, solid: false, draw: true }); } q.put('shelf', 1800, 400, { sides: nodoor, height: 1800, pref: 'end' }); break; }
     case 'living': { const so = q.put('sofa', 2400, 900, { sides: nodoor, height: 800, pref: 'mid' }) || q.put('sofa', 1800, 850, { sides: nodoor, height: 800, pref: 'mid' }); if (so) q.put('tv', 1800, 400, { sides: { N: 'S', S: 'N', E: 'W', W: 'E' }[so.side], height: 1200, pref: 'mid' }); break; }
   }
   return q;
@@ -174,6 +178,10 @@ export function drawItem(it, V) {
     case 'hanger': { let q = R(0, 0, w, d, G) + L(0, d / 2, w, d / 2, { w: LW.hair, color: '#8a8a8a' }); for (let u = 120; u < w - 60; u += 160) q += L(u - 30, 90, u + 30, d - 90, { w: LW.hair, color: '#8a8a8a' }); return q; }
     case 'bed': return R(0, 0, w, d, G) + R(80, 80, w / 2 - 120, 380, rx(G)) + R(w / 2 + 40, 80, w / 2 - 120, 380, rx(G)) + L(0, 620, w, 620, G);
     case 'desk': return R(0, 0, w, d, G) + R(w / 2 - 220, d + 40, 440, 420, rx(G));
+    case 'bar': return R(0, 0, w, d, S) + R(60, d - 260, w - 120, 200, { w: LW.hair }) + T('카운터', { bg: true });
+    case 'showcase': return R(0, 0, w, d, G) + [1, 2, 3].map(i => L(w * i / 4, 0, w * i / 4, d, { w: LW.hair, color: '#8a8a8a' })).join('') + T('진열장', { bg: true });
+    case 'cafe': return R(500, 25, 700, 700, G) + R(20, 165, 420, 420, rx(G)) + R(w - 440, 165, 420, 420, rx(G));
+    case 'work': return R(0, 0, w, 700, G) + R(w / 2 - 300, 60, 600, 140, G) + R(w / 2 - 240, 760, 480, 480, rx(G));
     case 'sofa': return R(0, 0, w, d, rx(G)) + R(150, 220, w - 300, d - 220, G) + L(w / 2, 220, w / 2, d, G);
     case 'tv': return R(0, 0, w, d, G) + R(w / 2 - 600, 60, 1200, 60, G);
   }

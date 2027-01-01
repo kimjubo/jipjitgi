@@ -1,11 +1,16 @@
 // 급수·배수·난방·환기 자동 배관 계산. 그리기는 ../mep.js. 단위 실제 mm.
 import { inner, mainDoor, openingsOf, spine, plen } from './base.js';
 import { allFixtures } from './fixtures.js';
+import { bboxOf } from '../../core/model.js';
+import { subsOf, byFloor, isHome } from './split.js';
 const sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
 const HEAT_NO = ['stairs', 'lift', 'boiler', 'storage', 'entry', 'void']; // 물량표(boq)와 같은 기준
 
 /* ---------- 급수·급탕: 분배기에서 기구마다 단독 배관 ---------- */
 export function supplyModel(project, d) {
+  const subs = subsOf(d); if (subs) { // 집마다 계량기·분배기가 따로라 집마다 계산하고 층별로 모은다
+    const L = subs.map(s => ({ u: s.unit, fl: supplyModel(project, s).floors })), fx = allFixtures(d), floors = byFloor(d, L.map(q => q.fl.map(x => ({ ...x, unit: q.u, own: x.up === 0 })))).map(({ floor, parts }) => { let no = 0; const runs = parts.flatMap(x => x.runs.map(r => ({ ...r, unit: x.unit, no: r.no ? ++no : '' }))); return { floor, list: fx.find(x => x.floor === floor).list, parts, src: parts[0].src, sp: { runs }, runs, up: floor.z0 - floor.z0 }; });
+    return { floors, fixtures: fx, units: L.filter(q => q.fl.length) }; }
   const fx = allFixtures(d); let base = null; const L1 = [];
   for (const { list } of fx.slice(0, 1)) {
     const bo = list.find(q => q.type === 'boiler'); if (bo && !base) base = { x: bo.x + bo.n[0] * 450, y: bo.y + bo.n[1] * 450 };
@@ -27,7 +32,7 @@ export const mainSize = n => n > 14 ? '25A' : '20A';
 
 /* ---------- 오배수: 젖은 방마다 외벽으로 빼서 밖의 받이로 모은다 ---------- */
 export function drainModel(project, d) {
-  const fx = allFixtures(d), g = fx[0]; if (!g) return null; const b = d.floors[0].rooms.length ? d.floors[0].bbox : g.floor.bbox, F = project.house.foundation;
+  const fx = allFixtures(d), g = fx[0]; if (!g) return null; const b = subsOf(d) ? bboxOf(d.floors.flatMap(f => f.rects)) : d.floors[0].rooms.length ? d.floors[0].bbox : g.floor.bbox, F = project.house.foundation;
   const groups = fx.flatMap(({ floor, list }) => floor.rooms.map(r => ({ floor, room: r, list: list.filter(q => q.room === r && q.drain) })).filter(x => x.list.length));
   if (!groups.length) return { fx, groups: [], pits: [], side: 'N' };
   const c = q => ({ x: sum(q.list, f => f.x) / q.list.length, y: sum(q.list, f => f.y) / q.list.length }), D = { N: p => p.y - b.y, S: p => b.y + b.h - p.y, W: p => p.x - b.x, E: p => b.x + b.w - p.x };
@@ -49,7 +54,8 @@ export function drainModel(project, d) {
   // 관저 높이: 지반(GL)에서 아래로. 첫 받이 = 방에서 가장 멀리서 오는 관이 기초판 아래로 떨어진 높이
   const slab = (F.thick || 300) - F.height, start = Math.max(450, slab + 300); let inv = 0;
   pits.forEach((p, i) => { p.no = p.end ? '끝받이' : '받이' + (i + 1); if (i) { const len = Math.abs(p.at - pits[i - 1].at), drop = len / 100; p.from = pits[i - 1]; p.len = len; p.drop = drop; inv = Math.max(inv + drop, 0); } p.inv = Math.max(inv, p.groups ? start + Math.max(...p.groups.map(q => q.len * q.slope)) : 0); inv = p.inv; });
-  return { fx, groups, pits, side, out, h, line, septic: /정화조|오수|개인/.test(project.site.sewer || '정화조'), toHi };
+  if (subsOf(d)) for (const q of groups) if (q.up) { const o = groups.find(z => z.up && z !== q && z.floor.index < q.floor.index && !z.over && Math.hypot(z.stack[0] - q.stack[0], z.stack[1] - q.stack[1]) < 400); if (o) { q.over = o; (o.tops ||= []).push(q.floor.name); } } // 위아래로 겹친 집은 입상관 하나를 같이 쓴다
+  return { fx, b, groups, pits, side, out, h, line, septic: /정화조|오수|개인/.test(project.site.sewer || '정화조'), toHi };
 }
 
 /* ---------- 바닥 난방 ---------- */
@@ -69,6 +75,7 @@ function doorPath(floor, from, room) { // 분배기 방 → 문들을 지나 목
   const b = inner(floor, room), e = [b.x + b.w / 2, b.y + b.h / 2]; return { r: room, p: e, len: Math.abs(e[0] - from.x) + Math.abs(e[1] - from.y), path: [[from.x, from.y], e], dirs: [null, 'v'], through: true };
 }
 export function heatModel(project, d) {
+  const subs = subsOf(d); if (subs) return subs.filter(isHome).flatMap(s => heatModel(project, s).map(x => ({ ...x, unit: s.unit, floor: d.floors[x.floor.index] }))).sort((a, b) => a.floor.index - b.floor.index); // 집마다 분배기. 가게와 공용에는 난방관 없음
   const fx = allFixtures(d);
   return fx.map(({ floor, list }) => {
     const rooms = floor.rooms.filter(r => !HEAT_NO.includes(r.type)), types = { utility: 1, kitchen: 1.05, dress: 1.1, storage: 1, boiler: 1, hall: 1.35, bath: 1.6 };
@@ -102,8 +109,10 @@ const man = p => p.slice(1).reduce((s, q, i) => s + Math.abs(q[0] - p[i][0]) + M
 
 /* ---------- 환기 ---------- */
 export function ventModel(project, d) {
+  const subs = subsOf(d); if (subs) { const L = subs.filter(s => s.unit.kind !== 'common').map(s => ({ u: s.unit, v: ventModel(project, s) })), floors = byFloor(d, L.map(q => q.v.floors.map(x => ({ ...x, home: q.u, Q: q.v.Q })))).map(({ floor, parts }) => ({ ...parts[0], floor, parts, list: parts.flatMap(x => x.list), S: parts.flatMap(x => x.S.map(a => ({ ...a, unit: x.home }))), R: parts.flatMap(x => x.R.map(a => ({ ...a, unit: x.home }))) }));
+    return { V: sum(L, q => q.v.V), Q: sum(L, q => q.v.Q), supQ: sum(L, q => q.v.supQ), floors, all: L.flatMap(q => q.v.all), units: L }; }
   const fx = allFixtures(d), all = fx.flatMap(({ floor }) => floor.rooms.filter(r => r.type !== 'void').map(r => ({ floor, r, vol: vol(floor, r) }))), V = sum(all, a => a.vol), Q = Math.ceil(V * .5 / 10) * 10;
-  const sup = all.filter(a => ['living', 'master', 'bed', 'study', 'etc'].includes(a.r.type)), sv = sum(sup, a => a.vol) || 1; sup.forEach(a => { a.q = Math.max(15, Math.round(Q * a.vol / sv / 5) * 5); });
+  const sup = all.filter(a => ['living', 'master', 'bed', 'study', 'etc', 'shop', 'office'].includes(a.r.type)), sv = sum(sup, a => a.vol) || 1; sup.forEach(a => { a.q = Math.max(15, Math.round(Q * a.vol / sv / 5) * 5); });
   const supQ = sum(sup, a => a.q) || Q, ret = []; // 층마다 넣는 양 = 빼는 양
   for (const { floor } of fx) { const S = sup.filter(a => a.floor === floor), on = ts => all.filter(a => a.floor === floor && ts.includes(a.r.type)); if (!S.length) continue; const pick = [['hall', 'dress', 'kitchen', 'utility'], ['stairs'], ['entry']].map(on).find(l => l.length) || S.slice(0, 1), q0 = sum(S, a => a.q), rv = sum(pick, a => a.vol), R = pick.map(a => ({ ...a, q: Math.max(5, Math.round(q0 * a.vol / rv / 5) * 5) })); [...R].sort((a, b) => b.q - a.q)[0].q += q0 - sum(R, a => a.q); ret.push(...R); }
   const floors = fx.map(({ floor, list }) => { const ur = ['utility', 'boiler', 'storage', 'dress', 'hall', 'bath', 'kitchen'].map(t => floor.rooms.find(r => r.type === t)).find(Boolean) || floor.rooms[0], b = inner(floor, ur), unit = { x: b.x + b.w / 2, y: b.y + b.h * .5, room: ur };
@@ -117,7 +126,7 @@ export function ventModel(project, d) {
 const vol = (f, r) => { const b = inner(f, r); return b.w * b.h * f.ceiling / 1e9; };
 /** 가장 가까운 외벽 바깥 점. 창에서 떨어진 자리를 우선 */
 function near(floor, p) {
-  const c = floor.walls.filter(w => w.ext).map(w => { const v = Math.max(w.a + 250, Math.min(w.b - 250, w.dir === 'h' ? p.x : p.y)), pen = w.openings.some(o => Math.abs((w.dir === 'h' ? o.x : o.y) - v) < o.w / 2 + 150) ? 900 : 0, o = { N: -1, W: -1, S: 1, E: 1 }[w.face], T = w.thick / 2 + 60, xy = w.dir === 'h' ? [v, w.at + o * T] : [w.at + o * T, v]; return { xy, face: w.face, w, d: Math.abs(w.at - (w.dir === 'h' ? p.y : p.x)) + pen + Math.abs(v - (w.dir === 'h' ? p.x : p.y)) + (w.rooms.includes(p.room?.id) ? 0 : 2500) }; });
+  const c = (floor.walls.some(w => w.ext) ? floor : floor.real || floor).walls.filter(w => w.ext).map(w => { const v = Math.max(w.a + 250, Math.min(w.b - 250, w.dir === 'h' ? p.x : p.y)), pen = w.openings.some(o => Math.abs((w.dir === 'h' ? o.x : o.y) - v) < o.w / 2 + 150) ? 900 : 0, o = { N: -1, W: -1, S: 1, E: 1 }[w.face], T = w.thick / 2 + 60, xy = w.dir === 'h' ? [v, w.at + o * T] : [w.at + o * T, v]; return { xy, face: w.face, w, d: Math.abs(w.at - (w.dir === 'h' ? p.y : p.x)) + pen + Math.abs(v - (w.dir === 'h' ? p.x : p.y)) + (w.rooms.includes(p.room?.id) ? 0 : 2500) }; });
   return c.sort((a, b) => a.d - b.d)[0];
 }
 export { sum, vol };

@@ -4,8 +4,11 @@ import { SMALL } from './templates/small.js';
 import { FAMILY } from './templates/family.js';
 import { TWO } from './templates/two.js';
 import { TWO_SMALL } from './templates/two-small.js';
+import { BUILDINGS } from './templates/building.js';
 
-export const TEMPLATES = [...SMALL, ...FAMILY, ...TWO_SMALL, ...TWO];
+export const TEMPLATES = [...SMALL, ...FAMILY, ...TWO_SMALL, ...TWO, ...BUILDINGS];
+/** 집 한 채짜리 견본만 */
+export const HOMES = TEMPLATES.filter(t => (t.house.use || 'house') === 'house');
 
 /** 견본의 rule 키가 기대는 근거. basis = 확인한 방법 */
 export const TEMPLATE_RULES = {

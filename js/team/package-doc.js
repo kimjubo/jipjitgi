@@ -2,7 +2,9 @@
 import { SYSTEMS, systemLayers, ROOM_TYPES, PYEONG } from '../core/model.js';
 import { fmt } from '../core/ui.js';
 import { T, toHTML, toText } from '../docs/render.js';
-import { BASE_QUESTIONS } from '../data/team.js';
+import { BASE_QUESTIONS, kindQuestions } from '../data/team.js';
+import { isComplex, useOf } from '../data/uses.js';
+import { legalUse, unitText, parkingFor } from '../engine/uses-rules.js';
 
 export const packInit = () => ({ person: false, limit: null, movein: '', family: '', must: '', give: '', more: '', have: {}, off: {}, sheets: true });
 export const HAVE = [['survey', '경계복원측량 결과도'], ['soil', '지반조사 보고서'], ['landuse', '토지이용계획확인서'], ['register', '토지 등기사항증명서'], ['photo', '대지와 진입로 사진'], ['neighbor', '이웃 건물 위치를 표시한 메모']];
@@ -16,9 +18,12 @@ export function questions(x) {
   for (const r of all.filter(r => r.status === 'fail')) add(r.id, `「${r.title}」 항목이 기준을 벗어난 것으로 계산되었습니다(계획 ${r.value}, 기준 ${r.limit}). 해결 방법을 제안해 주십시오.`, '위반');
   for (const r of all.filter(r => r.status === 'warn')) add(r.id, `「${r.title}」 항목의 검토를 부탁드립니다(계획 ${r.value}, 기준 ${r.limit}).`, '검토');
   BASE_QUESTIONS.forEach(([k, t]) => add('q-' + k, t, '기본'));
+  kindQuestions(x.project, x.d, x.path).forEach(([k, t]) => add('q-' + k, t, '기본'));
   String(x.pack.more || '').split('\n').map(s => s.trim()).filter(Boolean).forEach((t, i) => add('m-' + i, t, '직접'));
   return out;
 }
+/** 문서 제목에 쓸 건물 이름 */
+const kindOf = x => isComplex(x.project) ? useOf(x.project).name.replace(/\(.*\)$/, '') : '단독주택';
 export const activeQuestions = x => questions(x).filter(q => !x.pack.off?.[q.key]);
 
 /** 여기까지 해 온 것. [{ok, name, value}] */
@@ -39,7 +44,7 @@ export function progress(x) {
 export function packageBlocks(x) {
   const { project: p, d, pack } = x, s = p.site, H = p.house, A = d.areas, F = H.finishes, sys = SYSTEMS[H.system], roof = H.roof, qs = activeQuestions(x), b = [];
   const all = [...x.rules, ...x.structure, ...x.energy], cnt = k => all.filter(r => r.status === k).length, road = d.edges.filter(e => e.road);
-  b.push(T.title('단독주택 설계 검토 요청서', `${p.meta.name} · 작성일 ${x.date}`));
+  b.push(T.title(`${kindOf(x)} 설계 검토 요청서`, `${p.meta.name} · 작성일 ${x.date}`));
   b.push(T.p('건축주가 직접 정리한 사전 검토 자료입니다. 첨부 도면과 계산은 허가용 설계도서가 아니며, 건축사의 검토와 설계를 요청드리기 위한 초안입니다.'));
   if (p.meta.sample) b.push(T.p('주의: 이 자료는 아직 예시 주택의 값으로 작성되었습니다.'));
   b.push(T.h('1. 요청 개요'), T.kv([
@@ -48,6 +53,7 @@ export function packageBlocks(x) {
     ['공사비 상한', pack.limit > 0 ? `${man(pack.limit)} (토지비 제외)` : '협의'], ['입주 희망', line(pack.movein) || '협의'], ['가족과 생활', line(pack.family) || '협의'], ['꼭 필요한 조건', line(pack.must) || '협의'], ['조정 가능한 조건', line(pack.give) || '협의']
   ]));
   b.push(T.h('2. 건축 개요'), T.kv([
+    ...(isComplex(p) ? [['주용도', legalUse(p, d)], ['세대·가구·호실', unitText(p, d)], ['필요 주차대수', `${parkingFor(p, d).cars}대(법령 기준 계산값, 조례 확인 요청)`], ['공사감리', x.path.designated ? '허가권자 지정 대상으로 예상' : '건축주 선정 대상으로 예상']] : []),
     ['용도지역 / 지목', `${s.zone} / ${s.landCategory}`], ['대지면적', area(A.site)], ['접한 도로', road.length ? road.map(e => `${{ N: '북', S: '남', E: '동', W: '서' }[e.face]}측 폭 ${n(e.road.width / 1000)}m, 접한 길이 ${n(e.len / 1000)}m`).join(' / ') : '없음'],
     ['건축면적 / 건폐율', `${area(A.building)} / ${n(A.bcr)}%`], ['연면적 / 용적률', `${area(A.gross)} / ${n(A.far)}%`], ['층수 / 최고높이', `지상 ${A.floors}층 / ${n(A.height / 1000, 2)}m`], ['예상 인허가', `${x.path.type}${x.path.also.length ? `, ${x.path.also.join(', ')} 협의 예상` : ''}`],
     ['구조', sys.label], ['지붕', `${roof.type}${roof.type === '평지붕' ? '' : `, 물매 ${n(roof.pitch * 10)}/10, 처마 ${n(roof.overhang)}mm`}, ${F.roof}`], ['기초', `${H.foundation.type}, 두께 ${n(H.foundation.thick)}mm, 깊이 ${n(H.foundation.depth)}mm`],
@@ -69,7 +75,7 @@ export function packageBlocks(x) {
   return b;
 }
 export const packageText = x => toText(packageBlocks(x));
-const make = (x, o) => toHTML('단독주택 설계 검토 요청서', packageBlocks(x), o).replace('</style>', 'tr{break-inside:avoid}.tb td:nth-child(2){white-space:nowrap}</style>');
+const make = (x, o) => toHTML(`${kindOf(x)} 설계 검토 요청서`, packageBlocks(x), o).replace('</style>', 'tr{break-inside:avoid}.tb td:nth-child(2){white-space:nowrap}</style>');
 export const packageWord = x => make(x, { word: true });
 /** 도면은 서로 id가 부딪치지 않게 한 장씩 그림(data URI)으로 넣는다 */
 export function packageHTML(x) {

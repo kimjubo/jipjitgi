@@ -65,6 +65,8 @@ export function bookSheets(project, d) {
   const C = at(); line('예비비', { v: cost.contingency, f: `ROUND((${before})*${+o.contingency}/100,0)` }, `앞의 세 합계의 ${o.contingency}%`);
   const T = at(); line('합계', { v: cost.total, f: `${before}+D${C}` }, '부가세 포함. 예산 화면의 총액과 같은 값', 'sum');
   if (pyeong > 0) line('평당', { v: cost.perPyeong, f: `D${T}/(${d.areas.gross}/${PYEONG})` }, `연면적 ${pyeong.toFixed(1)}평으로 나눈 값`);
+  if (cost.units?.homes) line('집마다', { v: R(cost.units.perHome) }, `집 ${cost.units.homes}채 평균. 총액을 집·가게 바닥면적대로 나눈 값`);
+  if (cost.units?.shops) line('가게 1㎡에', { v: R(cost.units.perM2) }, `가게 ${cost.units.shops}칸, 바닥 ${cost.units.shopArea.toFixed(1)}㎡`);
   const chg = changeTotals(ext.changes); if (chg.count) { const r = at(); line('승인된 설계변경', { v: chg.amount }, `${chg.count}건. 업체·견적의 설계변경 장부`); line('바뀐 총액', { v: cost.total + chg.amount, f: `D${T}+D${r}` }, '합계 + 승인된 설계변경', 'sum'); }
   const material = sum(boq, i => i.amount); line('참고: 자재비만', { v: material, f: ref(ORDER, `I${lastO + 1}`) }, `자재 구매 화면의 예상 자재비. 부가세 별도${later.size ? ", '나중에' 할 것도 들어 있다" : ''}`);
 

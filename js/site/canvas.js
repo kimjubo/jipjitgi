@@ -2,7 +2,9 @@
 import { h, esc, btn } from '../core/ui.js';
 import { bboxOf } from '../core/model.js';
 import { edgeGaps, houseRects, parkingSpots, roadNeeds, northVec } from '../engine/sitegeo.js';
-import { parkingNeed } from '../engine/rules.js';
+import { parkingFor } from '../engine/rules.js';
+import { parkingLayout } from '../engine/uses-rules.js';
+import { isComplex } from '../data/uses.js';
 import { corners as imgCorners } from './underlay.js';
 
 const snap = v => Math.round(v / 100) * 100, f1 = v => Math.round(v * 10) / 10, metre = v => (v / 1000).toFixed(2).replace(/0$/, '') + 'm';
@@ -65,13 +67,15 @@ export function createCanvas({ store, onSelect, onImage, onTrace }) {
     o += `<path d="${path(P)}" fill="#fff" fill-opacity="${img ? 0 : needs.some(r => r.retreat) ? .45 : 1}" stroke="#111" stroke-width="${f1(2.2 * k)}" stroke-linejoin="round"/>`;
     needs.forEach(r => { const a = P[r.edge], b = P[(r.edge + 1) % P.length], v = out(r.edge), z = r.width / 2, x = (a[0] + b[0]) / 2 + v[0] * z, y = (a[1] + b[1]) / 2 + v[1] * z; let t = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (t > 90) t -= 180; else if (t <= -90) t += 180; // 글자가 뒤집히지 않게
       o += text(x, y, `도로 ${metre(r.width)}`, 13, `fill="#222" transform="rotate(${f1(t)} ${f1(x)} ${f1(y)})"`); });
-    parkingSpots(p, d, parkingNeed(d.areas.gross)).forEach(q => { const c = q.reduce((a, t) => [a[0] + t[0] / 4, a[1] + t[1] / 4], [0, 0]); taken.push({ x: c[0], y: c[1], t: '주차' }); o += `<path d="${path(q)}" fill="#f1f1ee" stroke="#555" stroke-width="${k}" stroke-dasharray="${4 * k} ${3 * k}"/>` + text(c[0], c[1], '주차', 13, 'fill="#333"'); });
+    const park = isComplex(p) && d.footprint.length ? parkingLayout(p, d) : null, car = park ? (park.need ? park.yard : []) : parkingSpots(p, d, parkingFor(p, d).cars);
+    car.forEach(q => { const c = q.reduce((a, t) => [a[0] + t[0] / 4, a[1] + t[1] / 4], [0, 0]); taken.push({ x: c[0], y: c[1], t: '주차' }); o += `<path d="${path(q)}" fill="#f1f1ee" stroke="#555" stroke-width="${k}" stroke-dasharray="${4 * k} ${3 * k}"/>` + text(c[0], c[1], '주차', 13, 'fill="#333"'); });
     gaps.forEach(g => { const t = g.wall, r = needs.find(q => q.edge === g.index), bad = g.eave.d < 500 + (r?.retreat || 0) && !(r && !r.retreat), n = Math.hypot(t.p[0] - t.q[0], t.p[1] - t.q[1]); if (n < 30 * k) return;
       const c = bad ? '#b3201b' : '#0d7355', mx = (t.p[0] + t.q[0]) / 2, my = (t.p[1] + t.q[1]) / 2; taken.push({ x: mx, y: my, t: metre(t.d) });
       o += `<path d="M${t.p.map(f1).join(' ')}L${t.q.map(f1).join(' ')}" stroke="${c}" stroke-width="${f1(1.2 * k)}"/>` + text(mx, my, metre(t.d), 13, `fill="${c}" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke" font-weight="600"`); });
     if (d.footprint.length) { const pos = p.house.pos, hs = sel?.kind === 'h', mv = l => l.map(([x, y]) => [x + pos.x, y + pos.y]);
       const roofs = d.roofs.flatMap(r => r.loops.map(l => path(mv(l)))).join(''), body = d.footprintLoops.map(l => path(mv(l))).join(''), b = bboxOf(d.footprint);
       o += `<g data-key="h" tabindex="0" role="button" aria-label="집 옮기기" class="house"><path d="${roofs}" fill="#cfe5db"${img ? ' fill-opacity=".5"' : ''} fill-rule="evenodd" stroke="#5f6d66" stroke-width="${k}" stroke-dasharray="${5 * k} ${3 * k}"/><path d="${body}" fill="#66a893"${img ? ' fill-opacity=".6"' : ''} fill-rule="evenodd" stroke="#111" stroke-width="${f1((hs ? 3.4 : 1.8) * k)}"/>`
+        + (park?.under || []).map(q => `<path d="${path(q)}" fill="#fff" fill-opacity=".55" stroke="#1b2420" stroke-width="${k}" stroke-dasharray="${4 * k} ${3 * k}"/>`).join('')
         + text(b.x + b.w / 2 + pos.x, b.y + b.h / 2 + pos.y - 9 * k, p.meta.name || '집', 15, 'font-weight="700" fill="#1b2420"') + text(b.x + b.w / 2 + pos.x, b.y + b.h / 2 + pos.y + 10 * k, `${d.areas.building.toFixed(1)}㎡`, 13, 'fill="#1b2420"') + '</g>'; }
     P.forEach((a, i) => { const b = P[(i + 1) % P.length], v = out(i), on = sel?.kind === 'e' && sel.i === i, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], inn = needs.some(r => r.edge === i) ? 0 : 1, L = d.edges[i].len;
       const off = (inn ? 1 : -1) * (14 + 16 * Math.abs(v[0])) * k, at = f => [mid[0] + v[0] * off + (b[0] - a[0]) * f, mid[1] + v[1] * off + (b[1] - a[1]) * f];

@@ -17,7 +17,9 @@ const partsOf = m => m.parts ||= members(m.project, m.d);
 /** 그 종류 장선 중 제일 큰 규격 → {size, fits, span, sp(간격 m), at(간격 mm)} */
 const joistOf = (m, kind) => { const M = partsOf(m), l = M.spans.filter(s => s.kind === kind), i = Math.max(0, ...l.map(s => SIZE.indexOf(s.size))), at = M.opts.spacing; return { size: SIZE[i], fits: l.every(s => s.fits), span: Math.max(0, ...l.map(s => s.span)) / 1000, sp: at / 1000, at }; };
 /** 공사 기간 어림(개월). boq는 공정표를 부를 수 없어 engine/schedule.js summarize().buildDays 를 견본 14채×구조 4가지×착공 6번 평균에 맞춘 식. 오차 약 0.5개월 */
-const buildMonths = m => (m.heavy ? (m.rc ? 4.7 + m.gross / 85 : 5 + m.gross / 80) + (m.n > 1 ? 0.8 : 0) : 3.9 + m.gross / 75) + Math.max(0, m.n - 2) * (m.rc ? 0.65 : m.brick ? 0.85 : 0.6); // 3층부터는 층마다 더 걸린다(5층까지 맞춰 봄)
+const buildMonths = m => m.cx ? cxMonths(m) : (m.heavy ? (m.rc ? 4.7 + m.gross / 85 : 5 + m.gross / 80) + (m.n > 1 ? 0.8 : 0) : 3.9 + m.gross / 75) + Math.max(0, m.n - 2) * (m.rc ? 0.65 : m.brick ? 0.85 : 0.6); // 3층부터는 층마다 더 걸린다(5층까지 맞춰 봄)
+/** 집이 여럿이거나 가게가 있는 건물: 공정표 견본(4구조×9채)에 맞춘 어림 */
+const cxMonths = m => (m.rc ? 5.8 + .66 * m.n : m.brick ? 5 + 1.29 * m.n : 5.2 + .42 * m.n) + .0044 * m.gross + (m.cx.nh ? 1.04 : 0);
 
 /** 기초 형상과 콘크리트량. 단위 m, ㎥ */
 export function foundationGeom(m) {
@@ -33,7 +35,7 @@ export function foundationGeom(m) {
 
 export function groundItems(m, add) {
   const { P, A, q, gross } = m, g = foundationGeom(m), S = 'site', B = 'foundation', work = buildMonths(m), months = Math.ceil(work), eave = m.d.areas.eaveHeight / 1000;
-  const siteP = sum(m.d.edges, e => e.len) / 1000, scaf = (P + 4 * 1.5) * (eave + 1), rig = rigOf(m.n), days = Math.max(2, Math.ceil(g.dig / 120) + 1);
+  const siteP = sum(m.d.edges, e => e.len) / 1000, Ps = m.scafP || P, scaf = (Ps + 4 * 1.5) * (eave + 1), rig = rigOf(m.n), days = Math.max(2, Math.ceil(g.dig / 120) + 1);
   // 가설
   const T = '가설';
   add('tmp-fence', S, T, '가설 울타리', 'EGI 휀스 H1.8m, 기둥·버팀 포함', 'm', siteP, { price: 14000, labor: 9000, where: '가설재 임대', lead: 3, tip: '도로 쪽만 먼저 쳐도 되는지 착공 전에 확인. 중고나 임대가 싸다.', f: `대지 둘레 ${num(siteP)}m` });
@@ -43,7 +45,7 @@ export function groundItems(m, add) {
   add('tmp-water', S, T, '임시 수도·물통', '1톤 물탱크+호스 50m', '식', 1, { price: 260000, labor: 100000, where: '철물점', lead: 3, tip: '겨울이면 물통이 언다. 보온재로 감싸.' });
   add('tmp-toilet', S, T, '이동식 화장실 임대', '1칸', '월', months, { price: 150000, where: '가설재 임대', lead: 3, f: `공사 약 ${num(work)}개월, 달 단위로 빌려 ${months}개월` });
   add('tmp-container', S, T, '컨테이너 창고·휴게실 임대', '3×6m', '월', months, { price: 170000, where: '가설재 임대', lead: 5, tip: '공구와 석고보드는 비 맞으면 끝. 잠기는 창고가 필요하다.', f: `공사 약 ${num(work)}개월, 달 단위로 빌려 ${months}개월` });
-  add('tmp-scaffold', S, T, '외부 비계', `시스템비계, 발판·난간 포함(${rig.scaf}개월)`, '㎡', scaf, { price: 9500 + 2400 * rig.high, labor: 11000 + 1500 * rig.high, where: '가설재 임대', lead: 7, tip: '강관을 직접 엮지 말고 시스템비계로. 추락이 집짓기 사망사고 1순위.', f: `(둘레 ${num(P)}m+모서리 여유 6m)×(처마 ${num(eave)}m+난간 1m)=${num(scaf)}㎡` });
+  add('tmp-scaffold', S, T, '외부 비계', `시스템비계, 발판·난간 포함(${rig.scaf}개월)`, '㎡', scaf, { price: 9500 + 2400 * rig.high, labor: 11000 + 1500 * rig.high, where: '가설재 임대', lead: 7, tip: '강관을 직접 엮지 말고 시스템비계로. 추락이 집짓기 사망사고 1순위.', f: `(둘레 ${num(Ps)}m+모서리 여유 6m)×(처마 ${num(eave)}m+난간 1m)=${num(scaf)}㎡` });
   add('tmp-net', S, T, '추락방지망·분진망', '비계 바깥쪽', '㎡', scaf, { waste: 5, per: 100, ou: '롤', price: 65000, where: '가설재 임대', lead: 4, f: `비계 면적 ${num(scaf)}㎡` });
   add('tmp-safety', S, T, '안전모·안전대·안전화·장갑', '1인 1세트', '세트', 6, { price: 120000, where: '온라인', lead: 3, tip: 'KCS 안전인증 표시 확인.', f: '동시 작업 6명 기준' });
   add('tmp-fire', S, T, '공사용 소화기', 'ABC 3.3kg', '개', 2 + m.n, { price: 32000, where: '온라인', lead: 3, f: `층마다 1개+창고·가스 옆 2개=${2 + m.n}개` });
@@ -199,10 +201,10 @@ function concreteFrame(m, add) {
 }
 
 function stairItems(m, add) {
-  if (!m.stairs) return; const S = 'frame', G = '계단', n = m.stairs;
+  if (!m.stairs) return; const S = 'frame', G = '계단', n = m.stairs, own = m.cx ? m.cx.flights.home : n; // 공용 계단 마감은 complex.js
   if (!m.heavy) add('stair-frame', S, G, '계단 골조', m.wood ? '2x12 옆판 3줄+합판 24mm' : 'C형강+합판 24mm', '세트', n, { price: 620000, labor: 700000, where: m.wood ? '목자재상' : '스틸하우스 자재상', lead: 7, tip: '단높이·단너비가 한 단이라도 다르면 걸려 넘어진다.', f: `층 사이 ${n}곳` });
-  add('stair-tread', 'finish', G, '계단판·챌판', '집성목 30mm, 15단 기준', '세트', n, { price: 950000, labor: 450000, where: '목자재상', lead: 10, f: `층 사이 ${n}곳` });
-  add('stair-rail', 'finish', G, '계단 난간·손잡이', '평철 분체도장, 높이 90cm 안팎 권장', '세트', n, { price: 900000, labor: 300000, where: '금속공사업체', lead: 14, tip: '살 간격 10cm 이하로. 아이 머리가 끼지 않는 폭.', f: `층 사이 ${n}곳` });
+  add('stair-tread', 'finish', G, '계단판·챌판', '집성목 30mm, 15단 기준', '세트', own, { price: 950000, labor: 450000, where: '목자재상', lead: 10, f: `층 사이 ${own}곳` });
+  add('stair-rail', 'finish', G, '계단 난간·손잡이', '평철 분체도장, 높이 90cm 안팎 권장', '세트', own, { price: 900000, labor: 300000, where: '금속공사업체', lead: 14, tip: '살 간격 10cm 이하로. 아이 머리가 끼지 않는 폭.', f: `층 사이 ${own}곳` });
 }
 
 export function roofItems(m, plain) {

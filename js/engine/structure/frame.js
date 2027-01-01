@@ -1,6 +1,7 @@
 // 구조 예비 검토: 하중이 위에서 아래로 내려오는 길(장선·서까래·헤더·스터드), 지진·바람 벽량, 기초. 순수 함수.
 import { ROOM_TYPES, unionRects } from '../../core/model.js';
 import { LIVE, beam, deadLoads, n, overlap, pickHeader, pickJoist, roofSnow, stud, sum, SIZES } from './base.js';
+import { liveAbove, liveTotal, partyWall } from './complex.js';
 
 const rows = r => ({ x: r.x, y: r.y, w: r.w, h: r.h });
 const solid = r => !ROOM_TYPES[r.type]?.noArea && r.type !== 'stairs' && r.type !== 'lift';
@@ -22,7 +23,7 @@ export function covers(p, d) {
 /** 하중 전달. at(층, 방향, 벽위치, 지점) → 벽 꼭대기에 오는 {D, L, S} kN/m */
 export function loadPath(p, d, o) {
   const W = deadLoads(p, o), cv = covers(p, d), top = d.floors.length - 1, rf = d.mainRoof, sn = rf ? roofSnow(o, rf.pitch) : { S: 0 }, flatS = roofSnow(o, 0).S, oh = (rf?.overhang || 0) / 1000;
-  const half = c => W.frame ? null : c; // RC·조적은 네 변으로 나눠 받는다
+  const liveUp = liveAbove(p, d), half = c => W.frame ? null : c; // RC·조적은 네 변으로 나눠 받는다
   const share = (c, dir) => { const perp = dir === 'h' ? 'y' : 'x'; return c.axis === perp ? c.short / 2000 : half(c) ? c.short / 4000 : .3; };
   const roofTrib = (w, f) => {
     if (!rf || rf.type === '평지붕') return 0; const b = rf.bbox, slopeY = rf.type === '박공' ? p.house.roof.ridge === 'x' : 'NS'.includes(p.house.roof.low || 'S'), perp = w.dir === (slopeY ? 'h' : 'v'), run = (slopeY ? b.h : b.w) / 1000;
@@ -39,12 +40,12 @@ export function loadPath(p, d, o) {
   function at(i, dir, pos, c, depth = 0) {
     const f = d.floors[i], w = f?.walls.find(v => v.dir === dir && Math.abs(v.at - pos) <= 200 && c >= v.a - 1 && c <= v.b + 1), z = { D: 0, L: 0, S: 0 }; if (!w || depth > 6) return z;
     for (const id of w.rooms) { const v = id && cv[i].find(q => q.room.id === id); if (!v) continue; const t = share(v, dir);
-      if (v.kind === 'floor') { z.D += t * W.floor; z.L += t * LIVE.floor; } else if (v.kind === 'flat') { z.D += t * W.flat; z.S += t * Math.max(i < top ? LIVE.floor : LIVE.roof, flatS); } else if (v.kind === 'roof' && W.frame) { z.D += t * W.ceil; z.L += t * LIVE.ceil; } }
+      if (v.kind === 'floor') { z.D += t * W.floor; z.L += t * liveUp(i, v.room); } else if (v.kind === 'flat') { z.D += t * W.flat; z.S += t * Math.max(i < top ? LIVE.floor : LIVE.roof, flatS); } else if (v.kind === 'roof' && W.frame) { z.D += t * W.ceil; z.L += t * LIVE.ceil; } }
     if (i === top) { const t = roofTrib(w, f); z.D += t * W.roof / Math.cos(Math.atan(rf?.pitch || 0)); z.S += t * Math.max(LIVE.roof, sn.S); if (w.ext && rf && rf.type !== '평지붕') z.D += Math.max(0, (rf.zAt(dir === 'h' ? c : pos, dir === 'h' ? pos : c) - f.z1) / 1000) * W.ext; }
     else { const u = d.floors[i + 1].walls.find(v => v.dir === dir && Math.abs(v.at - pos) <= 200 && c >= v.a && c <= v.b); if (u) { const q = at(i + 1, dir, u.at, c, depth + 1); z.D += q.D + d.floors[i + 1].height / 1000 * (u.ext ? W.ext : W.int); z.L += q.L; z.S += q.S; } }
     return z;
   }
-  return { W, cv, at, snow: sn, flatS, roofLive: Math.max(LIVE.roof, sn.S), oh };
+  return { W, cv, at, liveUp, soil: o.soil, snow: sn, flatS, roofLive: Math.max(LIVE.roof, sn.S), oh };
 }
 
 /** 방마다 장선·평지붕 장선·천장 장선(목구조) 또는 슬래브(RC). 평지붕은 단열재 235mm가 들어가야 해서 2x10부터 */
@@ -54,9 +55,9 @@ export function spans(p, d, o, lp) {
     if (c.kind === 'open') return;
     const L = c.short, base = { floor: i, fid: d.floors[i].id, floorName: d.floors[i].name, room: c.room, kind: c.kind, span: L, axis: c.axis };
     if (p.house.system === '목구조' || lp.W.frame) {
-      const snow = Math.max(i < top ? LIVE.floor : LIVE.roof, lp.flatS), [D, Lv, opt, limit] = c.kind === 'floor' ? [lp.W.floor, LIVE.floor, {}, '2x12'] : c.kind === 'flat' ? [lp.W.flat, snow, { CD: i < top ? 1 : 1.15 }, '2x12'] : [lp.W.ceil, LIVE.ceil, { limL: 240 }, '2x12'];
+      const snow = Math.max(i < top ? LIVE.floor : LIVE.roof, lp.flatS), [D, Lv, opt, limit] = c.kind === 'floor' ? [lp.W.floor, lp.liveUp(i, c.room), {}, '2x12'] : c.kind === 'flat' ? [lp.W.flat, snow, { CD: i < top ? 1 : 1.15 }, '2x12'] : [lp.W.ceil, LIVE.ceil, { limL: 240 }, '2x12'];
       const g = pickJoist(o, L, D, Lv, { ...opt, sizes: c.kind === 'roof' ? undefined : c.kind === 'flat' ? ['2x10', '2x12'] : ['2x8', '2x10', '2x12'] }); out.push({ ...base, ...g, D, Lv, max: Math.max(...g.all.map(a => a.max)), limit });
-    } else { const s = slab(o, L, c.kind === 'floor' ? lp.W.floor : c.kind === 'roof' ? lp.W.roof : lp.W.flat, c.kind === 'floor' || i < top ? LIVE.floor : Math.max(LIVE.roof, lp.flatS), p.house.system === '조적' || d.floors[i].rooms.length < 2, c.kind === 'floor' ? o.slabT : o.slabT - 10); out.push({ ...base, ...s }); } // 지붕 판은 바닥판보다 10 얇게(기본 210/200, 도면·물량과 같은 값)
+    } else { const s = slab(o, L, c.kind === 'floor' ? lp.W.floor : c.kind === 'roof' ? lp.W.roof : lp.W.flat, c.kind === 'floor' ? lp.liveUp(i, c.room) : i < top ? LIVE.floor : Math.max(LIVE.roof, lp.flatS), p.house.system === '조적' || d.floors[i].rooms.length < 2, c.kind === 'floor' ? o.slabT : o.slabT - 10); out.push({ ...base, ...s }); } // 지붕 판은 바닥판보다 10 얇게(기본 210/200, 도면·물량과 같은 값)
   }));
   return out;
 }
@@ -108,11 +109,12 @@ export function lateral(p, d, o, lp) {
   const Wt = sum(lv, l => l.w), V = Cs * Wt, den = sum(lv, l => l.w * l.h) || 1, Fi = lv.map(l => V * l.w * l.h / den);
   const q = .5 * 1.225 * o.wind ** 2 / 1000, G = 2.0, Cf = 1.3, pw = q * G * Cf; // kN/㎡
   const cap = W.frame ? { w: 4.5, e: 3.2 } : sys === '철근콘크리트' ? { w: 98, e: 98 } : null, load = W.frame ? { w: .65, e: .7 } : { w: 1, e: 1 };
+  const party = sys === '철근콘크리트' ? partyWall(p, d) : () => false; // 여러 집 건물의 세대 벽·계단실 벽은 콘크리트라 같이 버틴다
   const dirs = F.flatMap((f, i) => ['x', 'y'].map(dir => {
     const b = f.bbox, face = (dir === 'x' ? b.h : b.w) / 1000, above = sum(F.slice(i + 1), g => (dir === 'x' ? g.bbox.h : g.bbox.w) / 1000 * g.height / 1000), rise = (rf?.rise || 0) / 1000, rb = rf?.bbox || b, rw = (dir === 'x' ? rb.h : rb.w) / 1000, tri = rf?.type === '박공' && (p.house.roof.ridge === 'x') === (dir === 'x');
     const area = face * f.height / 2000 + above + rise * rw * (tri ? .5 : 1), wind = pw * area * load.w, eq = sum(Fi.slice(i), v => v) * load.e, wd = dir === 'x' ? 'h' : 'v', min = Math.max(900, f.height / 3.5);
     const lines = new Map(); let eff = 0, extTot = 0, extEff = 0; const segs = [];
-    f.walls.filter(w => w.dir === wd && (w.ext || o.innerShear)).forEach(w => { let s = 0, sum1 = 0; const ends = [...w.openings.map(q => [q.off, q.off + q.w]), [w.len, w.len]]; for (const [a, z] of ends) { const L = a - s; if (L >= min) { const k = Math.min(1, 2 * L / f.height); sum1 += L * k; segs.push({ dir: wd, at: w.at, a: w.a + s, b: w.a + a, k }); } s = Math.max(s, z); }
+    f.walls.filter(w => w.dir === wd && (w.ext || o.innerShear || party(w, i))).forEach(w => { let s = 0, sum1 = 0; const ends = [...w.openings.map(q => [q.off, q.off + q.w]), [w.len, w.len]]; for (const [a, z] of ends) { const L = a - s; if (L >= min) { const k = Math.min(1, 2 * L / f.height); sum1 += L * k; segs.push({ dir: wd, at: w.at, a: w.a + s, b: w.a + a, k }); } s = Math.max(s, z); }
       if (w.ext) { extTot += w.len; extEff += segs.filter(g => g.at === w.at && g.a >= w.a && g.b <= w.b).reduce((t, g) => t + g.b - g.a, 0); } eff += sum1; const l = lines.get(w.at) || { len: 0, eff: 0, face: w.face }; l.len += w.len; l.eff += sum1; lines.set(w.at, l); });
     const need = cap ? Math.max(wind / cap.w, eq / cap.e) : null; return { floor: i, fid: f.id, floorName: f.name, dir, wind, eq, area, eff: eff / 1000, extRatio: extTot ? extEff / extTot : 0, need, gov: cap && wind / cap.w > eq / cap.e ? '바람' : '지진', segs, lines: [...lines].map(([at, l]) => ({ at, ...l })), unit: eff ? Math.max(wind, eq) / (eff / 1000) : 99, min }; }));
   dirs.forEach(x => { const up = dirs.filter(y => y.dir === x.dir && y.floor >= x.floor); x.uplift = up.every(y => y.eff > 0) ? sum(up, y => y.unit * F[y.floor].height / 1000) : null; }); // 벽 끝을 드는 힘 kN. 막힌 벽이 없으면 못 구함
@@ -121,7 +123,7 @@ export function lateral(p, d, o, lp) {
 
 /** 기초: 집 전체 무게와 벽 밑 줄하중 */
 export function footing(p, d, o, lp, lat) {
-  const f = p.house.foundation, F = d.floors, A = sum(d.footprint, r => r.w * r.h) / 1e6, live = sum(F, x => x.area) * LIVE.floor + sum(d.roofs, r => r.planArea) * Math.max(LIVE.roof, lp.snow.S) * .75, thick = f.thick || 300, base = A * (thick / 1000 * 24 + 1.5), house = lat.W + lat.wallW[0] / 2, mat = /매트/.test(f.type);
+  const f = p.house.foundation, F = d.floors, A = sum(d.footprint, r => r.w * r.h) / 1e6, live = liveTotal(p, d) + sum(d.roofs, r => r.planArea) * Math.max(LIVE.roof, lp.snow.S) * .75, thick = f.thick || 300, base = A * (thick / 1000 * 24 + 1.5), house = lat.W + lat.wallW[0] / 2, mat = /매트/.test(f.type);
   const bw = lp.W.frame ? 140 : 200, self = mat ? thick / 1000 * 24 + 3.5 : 24 * .25 + 18 * Math.max(0, f.depth - 250) / 1000;
   let line = 0, where = '', B = 600, edge = 0; F[0]?.walls.forEach(w => { const z = lp.at(0, w.dir, w.at, (w.a + w.b) / 2), v = z.D + Math.max(z.L, z.S, .75 * (z.L + z.S)) + F[0].height / 1000 * (w.ext ? lp.W.ext : lp.W.int); const wB = mat ? bw + thick * (w.ext ? 1 : 2) : 600, e = v / (wB / 1000) + self; if (e > edge) { edge = e; B = wB; line = v; where = w.rooms.map(id => F[0].rooms.find(r => r.id === id)?.name).filter(Boolean).join('·') + (w.ext ? ' 바깥벽' : ' 사이 벽'); } });
   const avg = (house + live + base) / (A || 1), press = mat ? Math.max(avg, edge) : edge, needB = mat ? null : Math.ceil(line / Math.max(5, o.soil - self) * 1000 / 50) * 50, rb = bars(.002 * 1000 * thick / 2, thick, ['D10', 'D13', 'D16']);

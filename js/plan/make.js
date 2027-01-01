@@ -10,6 +10,8 @@ import { stretchTo, widenWindows, grossOf } from './stretch.js';
 import { scorePlan, roomCount } from './score.js';
 import { checkWheel } from './wheel.js';
 import { WISH } from './wish.js';
+import { isComplex } from '../data/uses.js';
+import { makeBuildings } from './make-building.js';
 /** 견본 넓이의 몇 배까지 늘리고 줄이나. 이보다 멀면 만들지 않고 말한다 */
 export const REACH = [.78, 1.28];
 const eul = w => josa(w, '을', '를'), ro = w => /[ㄹ]$/.test(w.normalize('NFD').replace(/\u11af$/, 'ㄹ')) ? w + '로' : josa(w, '으로', '로');
@@ -54,7 +56,7 @@ export const OPS = {
 const count = floors => { const r = floors.flatMap(f => f.rooms), c = (...t) => r.filter(q => t.includes(q.type)).length; return { rooms: c(...ROOMS), baths: c('bath'), dress: c('dress'), study: c('study') }; };
 
 /** 뼈대(구조 어림)가 실패 없이 서나. 안벽 합판까지 켜야 서면 shear:true */
-function frameOf(p, d) { for (const on of [false, true]) { const q = { ...p, ext: { ...p.ext, engineering: { ...(p.ext?.engineering || {}), st: { ...(p.ext?.engineering?.st || {}), innerShear: on } } } }, bad = checkStructure(q, d).filter(r => r.status === 'fail'); if (!bad.length) return { shear: on, bad: [] }; if (on) return { shear: on, bad: [...new Set(bad.map(r => r.title))] }; } }
+export function frameOf(p, d) { for (const on of [false, true]) { const q = { ...p, ext: { ...p.ext, engineering: { ...(p.ext?.engineering || {}), st: { ...(p.ext?.engineering?.st || {}), innerShear: on } } } }, bad = checkStructure(q, d).filter(r => r.status === 'fail'); if (!bad.length) return { shear: on, bad: [] }; if (on) return { shear: on, bad: [...new Set(bad.map(r => r.title))] }; } }
 
 /** 바뀐 층들을 지금 집에 얹어 검사. 못 쓰면 null */
 function judge(base, floors, t) {
@@ -80,6 +82,8 @@ function misses(W, d, target, law, frame) {
  * → {plans:[{house, d, project, score, shear, from, changes:[글], miss:[글], area}], why:[글]} 안은 많아야 4개
  */
 export function makePlans(base, wish, templates, opt = {}) {
+  if (wish?.use && wish.use !== 'house') return makeBuildings(base, { ...WISH, ...wish }, templates, opt); // 집이 여럿이거나 가게가 있는 건물은 따로 만든다
+  templates = templates.filter(t => !isComplex(t)); if (isComplex(base)) base = { ...base, house: { ...clone(defaultProject().house), pos: base.house.pos } }; // 건물에서 단독으로 돌아갈 때는 뼈대와 마감도 집 것으로
   const r = plansFor(base, wish, templates, opt), py0 = +wish?.py || 0; if (r.plans.length || wish?.floors !== 2 || wish.kind || !py0 || py0 >= TWO_MIN) return r;
   // 2층 바닥 크기보다 작게 달라고 하면 빈손으로 돌려보내지 않고 가장 작은 2층집을 보여 준다
   const s = plansFor(base, { ...wish, py: TWO_MIN }, templates, opt); s.plans.forEach(v => { v.miss = [`${py0}평을 원했는데 ${py(v.area)}평이 됐어`, ...v.miss.filter(m => !/평을 원했는데/.test(m))]; });
@@ -148,6 +152,6 @@ function tall(base, W, templates, max) {
   return { plans, why: [`${n}층 견본은 없어서 2층 견본 위에 같은 계단 자리로 이어 올렸어.`, ...(plans.length ? [] : ['그런데 위층 방이 안 들어가. 층수를 줄여 봐.'])] };
 }
 /** 눈으로 봐서 같은 안인가: 방 구성이 같고 벽 줄이 모두 60cm 안에서만 다름 */
-function alike(a, b) { const key = v => v.d.floors.map(f => f.rooms.map(r => r.type).sort().join()).join('/'); if (key(a) !== key(b)) return false;
+export function alike(a, b) { const key = v => v.d.floors.map(f => f.rooms.map(r => r.type).sort().join()).join('/'); if (key(a) !== key(b)) return false;
   return a.d.floors.every((f, i) => f.rooms.every(r => b.d.floors[i].rooms.some(q => q.type === r.type && ['x', 'y', 'w', 'h'].every(k => Math.abs(q[k] - r[k]) <= 600)))); }
 const inReach = (target, size, lo = REACH[0], hi = REACH[1]) => target >= size * lo && target <= size * hi;

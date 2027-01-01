@@ -1,5 +1,6 @@
 // 껍데기: 기초, 바닥판, 외벽·내벽(개구부 뚫림), 박공벽, 벽지·타일면, 천장. 입력 mm → 출력 m.
 import { SYSTEMS, systemLayers, ROOM_TYPES, unionRects } from '../core/model.js';
+import { manyUnits } from '../drawings/units.js';
 import { innerRect, stairSpec } from '../drawings/plan-parts.js';
 import { liftHoles } from '../engine/lift.js';
 import { liftPits } from './lift.js';
@@ -69,7 +70,7 @@ export function floorHoles(d) {
 }
 
 export function buildShell(P, project, d) {
-  const sys = project.house.system, W = wallSpec(sys, project.site.climate), M = wallMats(W), layers = stackLayers(sys, project.site.climate), holes = floorHoles(d), top = d.floors.length - 1, main = d.mainRoof, F = project.house.foundation, B = (g, r, z0, z1, skip) => g.box(r.x * K, z0 * K, r.y * K, (r.x + r.w) * K, z1 * K, (r.y + r.h) * K, skip), porches = [];
+  const sys = project.house.system, W = wallSpec(sys, project.site.climate), M = wallMats(W), layers = stackLayers(sys, project.site.climate), holes = floorHoles(d), pub = new Set((manyUnits(d) || []).filter(u => u.kind === 'common').flatMap(u => u.rooms.map(r => r.id))), top = d.floors.length - 1, main = d.mainRoof, F = project.house.foundation, B = (g, r, z0, z1, skip) => g.box(r.x * K, z0 * K, r.y * K, (r.x + r.w) * K, z1 * K, (r.y + r.h) * K, skip), porches = [];
   /* 기초 */
   const f0 = d.floors[0], z0 = f0?.z0 ?? 0, zc = z0 - 130, off = W.split;
   if (f0?.rects.length) {
@@ -95,7 +96,7 @@ export function buildShell(P, project, d) {
       for (const q of rs) { B(g, q, W.light ? f.z0 - 30 : f.z0 - W.slab, f.z0 - 6); B(fin, q, f.z0 - W.slab, f.z0 - 6); B(sd, q, f.z0 - W.slab, f.z0 - 6); }
       const low = d.floors[i - 1], hang = unionRects(grow(f.rects, W.t / 2 - 10), grow(low.rects, W.t / 2)); for (const q of hang) B(P.g('floor', i, S([ST.clad, 'soffit'])), q, f.z0 - W.slab - 30, f.z0 - 40); }
     for (const r of f.rooms) { const I = innerRect(r, f), lift = r.type === 'lift', wet = ROOM_TYPES[r.type]?.wet, hv = ROOM_TYPES[r.type]?.noArea, up = holes[i + 1] || [], tall = up.some(h => h.x < I.x + I.w - 1 && h.x + h.w > I.x + 1 && h.y < I.y + I.h - 1 && h.y + h.h > I.y + 1);
-      const drop = r.type === 'entry' ? -40 : wet && r.type === 'bath' ? -20 : 0; if (!hv) { const fl = P.g('floor', i, wet ? 'wet' : r.type === 'entry' ? 'entry' : 'floor'); for (const q of unionRects([r], i ? holes[i] : lift ? liftPits(d) : [])) fl.face([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(p => [p[0] * K, (f.z0 + 2 + (i ? 0 : drop)) * K, p[1] * K]), [0, 1, 0]);
+      const drop = r.type === 'entry' ? -40 : wet && r.type === 'bath' ? -20 : 0; if (!hv) { const fl = P.g('floor', i, wet ? 'wet' : r.type === 'entry' || r.type === 'shop' || r.type === 'office' ? 'entry' : r.type === 'core' || r.type === 'stairs' && pub.has(r.id) ? 'granite' : 'floor'); for (const q of unionRects([r], i ? holes[i] : lift ? liftPits(d) : [])) fl.face([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]].map(p => [p[0] * K, (f.z0 + 2 + (i ? 0 : drop)) * K, p[1] * K]), [0, 1, 0]);
         const st = P.g('floor', i, 'base'); if (!i && drop) for (const o of thresholds(f, r)) B(st, o, f.z0 - 60, f.z0 + 6); }
       if (lift) { panels(P, f, i, r, I, false, f.height, 'conc'); continue; } // 승강로는 천장·등 없이 위아래로 뚫려 있다
       const c = P.g('ceiling', i, 'ceil'), cs = P.solid('gyp', 'ceiling', i); for (const q of unionRects([r], up)) { B(c, q, f.z0 + f.ceiling, f.z0 + f.ceiling + 12); } if (!hv || i === top) for (const q of unionRects([I], up)) B(cs, q, f.z0 + f.ceiling, f.z0 + f.ceiling + 22);
