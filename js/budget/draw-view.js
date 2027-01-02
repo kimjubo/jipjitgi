@@ -1,5 +1,6 @@
-// 대출 탭 아래쪽: 달마다 내 돈과 대출이 어떻게 움직이나, 공사가 늦으면 얼마 더 드나
+// 대출 화면 아래쪽: 달마다 내 돈과 대출이 어떻게 움직이나, 공사가 늦으면 얼마 더 드나
 import { h, field, note, fmt, segmented } from '../core/ui.js';
+import { fold } from '../work/pages.js';
 import { monthName } from './cash.js';
 import { moneyField } from './parts.js';
 import { fundPlan, loanNeeded, upkeep, delayCost } from './draw.js';
@@ -7,9 +8,9 @@ import { fundPlan, loanNeeded, upkeep, delayCost } from './draw.js';
 export function drawSection(s, L, set) {
   const { cost, b, ui, flow } = s, land = L.draw === 'land', loan = L.amount || 0, own = b.funds, spent = b.ledger.reduce((a, r) => a + r.amount, 0);
   const title = h('h2', '공사 중 돈 흐름');
-  if (!flow.length) return [h('section', title, note('info', h('p', '공정표가 아직 없어서 월별로 못 나눠.'), h('p', h('a', { href: '#schedule' }, '공정표로 가기'))))];
+  if (!flow.length) return [h('section', title, note('info', h('p', '일정이 아직 없어서 월별로 못 나눠.'), h('p', h('a', { href: '#schedule' }, '일정으로 가기'))))];
   const landCap = cost.land.price * L.ltv / 100, p = fundPlan({ flow, own, limit: loan, rate: L.rate, first: land ? L.first : 0 });
-  const form = h('div.b-drawform', moneyField('ln-funds', '내 돈', own, v => s.save(x => { x.funds = v; }), { hint: spent > 0 ? `공사를 처음부터 계산해. 이미 쓴 ${fmt.man(spent)}도 더해서 넣어` : '땅값 빼고 공사에 쓸 돈. 월별 돈 탭과 같은 값' }),
+  const form = h('div.b-drawform', moneyField('ln-funds', '내 돈', own, v => s.save(x => { x.funds = v; }), { hint: spent > 0 ? `공사를 처음부터 계산해. 이미 쓴 ${fmt.man(spent)}도 더해서 넣어` : '땅값 빼고 공사에 쓸 돈' }),
     h('div.field', h('p.b-lab', '대출 받는 순서'), segmented([['own', '내 돈 먼저'], ['land', '땅 담보로 먼저']], land ? 'land' : 'own', v => set({ draw: v }), '대출 받는 순서')),
     land && moneyField('ln-first', '첫 달에 미리 받을 돈', L.first, v => set({ first: v }), { hint: !loan ? '위에서 빌릴 돈부터 넣어' : L.first > loan ? `빌릴 돈 ${fmt.man(loan)}까지만 계산해` : landCap > 0 ? `땅값의 ${L.ltv}%면 ${fmt.man(landCap)}` : '얼마까지 되는지 은행에 확인' }));
   const top = [title, h('p.b-cap', land ? '첫 달에 일부를 미리 받고, 통장이 비면 나머지를 달마다 나눠 받는 걸로 계산해.' : '내 돈을 먼저 쓰고, 모자란 달부터 필요한 만큼만 나눠 받는 걸로 계산해.'), form];
@@ -36,7 +37,7 @@ function chart(p, ui, land) {
   cols.append(...rows.map((m, i) => { const lab = `${monthName(m.key)} 나갈 돈 ${fmt.man(m.need)}, 대출 잔액 ${fmt.man(m.balance)}${m.miss ? `, ${fmt.man(m.miss)} 모자람` : ''}`;
     return h('button.b-col', { type: 'button', title: lab, 'aria-label': lab, 'aria-pressed': 'false', dataset: { k: m.key }, onclick: () => pick(m.key) },
       h('span.b-plot', m === peak && h('span.b-peak', fmt.man(m.need)), h('span.b-stack', seg(m.miss, 'miss'), seg(m.draw, 'loan'), seg(m.cash, 'own'))),
-      p.balance > 0 && h('span.b-plot.b-bal', i === 0 && h('span.b-bt', '대출 잔액'), h('span.b-stack', m.balance > 0 && h('span.b-seg.loan', { style: { height: m.balance / top * 100 + '%' } }), m === rows.at(-1) && h('span.b-peak', fmt.man(m.balance)))),
+      p.balance > 0 && h('span.b-plot.b-bal', i === 0 && h('span.b-bt2', '대출 잔액'), h('span.b-stack', m.balance > 0 && h('span.b-seg.loan', { style: { height: m.balance / top * 100 + '%' } }), m === rows.at(-1) && h('span.b-peak', fmt.man(m.balance)))),
       h('span.b-mon', `${+m.key.slice(5)}월`), h('span.b-yr', m.key.endsWith('-01') || i === 0 ? m.key.slice(0, 4) : '\u00a0')); }));
   const key = rows.some(r => r.key === ui.drawMonth) ? ui.drawMonth : (p.broke || p.start || peak).key; pick(key);
   requestAnimationFrame(() => { const c = [...cols.children].find(x => x.dataset.k === key); if (c) wrap.scrollLeft = c.offsetLeft - wrap.offsetLeft - wrap.clientWidth / 2; });
@@ -44,16 +45,15 @@ function chart(p, ui, land) {
 }
 
 function table(p, ui, land) {
-  const el = h('details.b-yr-table', { open: !!ui.drawTable }, h('summary', '달마다 표로 보기'), h('div.scroll', h('table.b-drawtable', h('thead', h('tr', h('th', '월'), ['나갈 돈', '이자', land ? '통장에서' : '내 돈에서', '새로 빌림', p.broke && '모자람', '통장 잔액', '대출 잔액'].filter(Boolean).map(t => h('th.num', t)))),
+  return fold(ui.open, 'draw-table', '달마다 표로 보기', h('div.scroll', h('table.b-drawtable', h('thead', h('tr', h('th', '월'), ['나갈 돈', '이자', land ? '통장에서' : '내 돈에서', '새로 빌림', p.broke && '모자람', '통장 잔액', '대출 잔액'].filter(Boolean).map(t => h('th.num', t)))),
     h('tbody', p.rows.map(m => h('tr', h('td.b-nw', monthName(m.key)), h('td.num', fmt.man(m.amount)), h('td.num', fmt.man(m.interest)), h('td.num', fmt.man(m.cash)), h('td.num', fmt.man(m.got + m.draw)), p.broke && h('td.num' + (m.miss ? '.b-over' : ''), m.miss ? fmt.man(m.miss) : '-'), h('td.num', fmt.man(m.left)), h('td.num', fmt.man(m.balance)))),
       h('tr.b-sum', h('td', '합계'), h('td.num', fmt.man(p.rows.reduce((a, m) => a + m.amount, 0))), h('td.num', fmt.man(p.interest)), h('td.num', fmt.man(p.rows.reduce((a, m) => a + m.cash, 0))), h('td.num', fmt.man(p.balance)), p.broke && h('td.num.b-over', fmt.man(p.short)), h('td.num', fmt.man(p.left)), h('td.num', fmt.man(p.balance)))))));
-  el.addEventListener('toggle', () => { ui.drawTable = el.open; }); return el;
 }
 
 function delays(s, L, p, loan) {
   const { cost, change } = s, self = cost.options.mode === '직영', keep = upkeep(cost, s.boq), balance = s.b.funds == null ? loan : p.balance, at = days => delayCost(days, { balance, rate: L.rate, keep });
   const rows = [...(change.days > 0 ? [[`승인된 설계변경 ${change.days}일`, at(change.days)]] : []), ...[2, 4, 8, 12].map(w => [`${w}주`, at(w * 7)])];
-  return h('section.b-delay', h('h2', '공사가 늦어지면'), h('p.b-cap', balance > 0 ? `대출 ${fmt.man(balance)}을 다 쓴 막바지에 늦는다고 볼 때 더 드는 돈.` : `더 드는 돈. ${loan ? '대출을 안 쓰니' : '빌릴 돈을 안 넣어서'} 이자는 0원이야.`),
+  return fold(s.ui.open, 'delay', `공사가 4주 늦어지면 ${fmt.man(at(28).total)} 더 들어`, h('p.b-cap', balance > 0 ? `대출 ${fmt.man(balance)}을 다 쓴 막바지에 늦는다고 볼 때 더 드는 돈.` : `더 드는 돈. ${loan ? '대출을 안 쓰니' : '빌릴 돈을 안 넣어서'} 이자는 0원이야.`),
     h('div.scroll', h('table', h('thead', h('tr', h('th', '늦는 기간'), h('th.num', '이자'), h('th.num', '현장 유지비'), h('th.num', '합계'))), h('tbody', rows.map(([n, r]) => h('tr', h('td', n), h('td.num', fmt.man(r.interest)), h('td.num', fmt.man(r.site)), h('td.num', h('b', fmt.man(r.total)))))))),
     h('p.b-cap', keep.length ? `유지비는 예산에 있는 값이야. 한 달에 ${keep.map(k => `${k.name} ${fmt.man(k.month)}`).join(', ')}.${keep.some(k => k.whole) ? ' 임대는 달 단위라 하루만 넘겨도 한 달치로 쳤어.' : ''} ` : '예산에 현장 유지비 항목이 없어. ',
       self ? '비계 연장 임대료, 쉬는 팀 품값, 지금 사는 집 월세는 안 들어 있어. 업체에 확인해.' : '업체가 내는 임대료와 지금 사는 집 월세는 안 들어 있어. 업체 탓에 늦으면 누가 얼마를 내는지 계약서에서 확인해.'));

@@ -1,5 +1,5 @@
 // AI 대화 칸. 누를 때만 AI를 부른다. 대화는 프로젝트 저장칸 ext.ask.log에 남는다.
-import { h, icon, btn, toast, confirmBox, modal, note } from '../core/ui.js';
+import { h, icon, btn, toast, confirmBox, modal, note, menu } from '../core/ui.js';
 import { copy } from '../core/files.js';
 import { render, link } from './markdown.js';
 import { facts, briefing, quickQuestions, scrubber } from './brief.js';
@@ -12,10 +12,10 @@ const wait = { rate_limited: '지금 요청이 많아서 막혔어. 1~2분 뒤�
 export function mountChat(root, ctx, { sample, openTerm }) {
   const { store } = ctx, log = () => store.ext('ask', INIT).log, write = fn => store.setExt('ask', o => { fn(o); o.log = o.log.slice(-KEEP); }, INIT);
   let busy = null, f = null, dead = false, house = store.project.meta.createdAt, failed = '';
-  const feed = h('div.feed'), chips = h('div.chips'), live = h('p.live', { role: 'status' }), actions = h('div.row.sub');
-  const input = h('textarea', { id: 'askq', rows: 1, maxLength: 2000, placeholder: '예: 욕실 방수는 몇 번 해?', oninput: grow, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); submit(); } } });
+  const feed = h('div.feed'), chips = h('div.chips'), live = h('p.live', { role: 'status' }), actions = h('div.chat-more');
+  const input = h('textarea', { id: 'askq', rows: 1, 'aria-label': '궁금한 것', maxLength: 2000, placeholder: '예: 욕실 방수는 몇 번 해?', oninput: grow, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); submit(); } } });
   const send = btn('묻기', () => busy ? stop() : submit(), { kind: 'primary' });
-  root.append(feed, chips, h('div.composer', h('label', { htmlFor: 'askq' }, '궁금한 것'), h('div.box', input, send), live), actions); // 입력칸만 화면 아래에 붙는다
+  root.append(feed, chips, h('div.composer', h('div.box', input, send), live)); // 입력칸만 화면 아래에 붙는다
 
   function grow() { input.style.height = 'auto'; input.style.height = Math.min(200, input.scrollHeight + 2) + 'px'; }
   function submit() { const q = input.value.trim(); if (!q) { input.focus(); return toast('물어볼 말을 적어'); } if (busy) return; input.value = ''; grow(); ask(q); }
@@ -38,7 +38,7 @@ export function mountChat(root, ctx, { sample, openTerm }) {
     const any = log().length > 0;
     send.replaceChildren(busy ? '중지' : '묻기'); send.classList.toggle('primary', !busy);
     chips.replaceChildren(...(busy || !f ? [] : quickQuestions(f).map(([q, k]) => h('button.chip' + (k ? '.' + k : ''), { type: 'button', onclick: () => ask(q) }, k && icon('warn', 16), q))));
-    actions.replaceChildren(btn('보내는 내용 보기', preview, { icon: 'eye', kind: 'ghost' }), any && btn('대화 복사', () => copy(log().map(e => (e.r === 'u' ? '물음: ' : '답: ') + e.t).join('\n\n')), { icon: 'copy', kind: 'ghost' }) || '', any && !busy && btn('대화 지우기', wipe, { icon: 'trash', kind: 'ghost' }) || '');
+    actions.replaceChildren(menu([btn('보내는 내용 보기', preview, { icon: 'eye' }), any && btn('대화 복사', () => copy(log().map(e => (e.r === 'u' ? '물음: ' : '답: ') + e.t).join('\n\n')), { icon: 'copy' }), any && !busy && btn('대화 지우기', wipe, { icon: 'trash', kind: 'danger' })]));
   }
   async function wipe() { if (await confirmBox('대화를 지울까', '물어본 말과 답이 모두 사라져. 되돌릴 수 없어.', '지우기')) { failed = ''; write(o => { o.log = []; }); draw(); input.focus(); } }
   async function preview() {
@@ -81,5 +81,5 @@ export function mountChat(root, ctx, { sample, openTerm }) {
     if (!String(why).startsWith('ext:') && !busy) draw(); else drawTools();
   }
   draw(); refresh('ext:');
-  return { ask, refresh, prefill(t) { input.value = t; grow(); input.focus(); }, stop() { dead = true; stop(); } };
+  return { ask, refresh, more: actions, size: () => log().length, prefill(t) { input.value = t; grow(); input.focus(); }, stop() { dead = true; stop(); } };
 }

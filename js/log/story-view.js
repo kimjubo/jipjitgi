@@ -45,7 +45,7 @@ export function story(L) {
   function draw() {
     const s = S(), edit = (label, key, o = {}) => L.auto.live(field(label, { value: s[key], ...o }), v => { set(x => { x[key] = v; }); redo(); }), all = entries.flatMap(e => e.photos), t = (label, key) => field(label, { type: 'checkbox', value: s[key], onchange: v => { set(x => { x[key] = v; }); redo(); drawPick(); } });
     layout(); drawPick();
-    fill(el, h('div.make', h('div.lead', h('h2', '집짓기 이야기책'), h('p.mute', '일지, 사진, 검측 기록이 날짜 순서대로 한 권이 돼. 새로 쓴 기록은 저절로 들어가.')),
+    fill(el, h('div.make', 
         !entries.length && h('div.guide', h('h3', '아직 기록이 없어. 이것만 적으면 돼'), h('ul', GUIDE.map(([a, b]) => h('li', h('b', a), h('span', b)))), btn('오늘 일지 쓰기', () => L.tab('day'), { icon: 'edit', kind: 'primary' })),
         gone > 0 && note('warn', `이 기기에 없는 사진 ${gone}장은 빠졌어. 사진 보관에서 백업을 되살리면 들어가. `, h('button.lnk', { type: 'button', onclick: () => L.tab('store') }, '사진 보관 보기')),
         h('div.form', edit('책 제목', 'title', { placeholder: defaultTitle(store.project.meta.name), maxLength: 60 }), edit('지은이', 'author', { placeholder: '표지에 넣을 이름', maxLength: 40 }),

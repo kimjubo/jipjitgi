@@ -1,16 +1,23 @@
-.v-schedule{max-width:none}
-.v-schedule .pagehead{margin-bottom:12px}.v-schedule .pagehead h1{font-size:26px}
-.v-schedule .top{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;margin-bottom:14px}
-.v-schedule .startbox{display:flex;gap:4px;align-items:flex-end}.v-schedule .startbox input{width:160px!important}
-.v-schedule .facts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0}.v-schedule .facts dt{font-size:14px;color:var(--mute)}.v-schedule .facts dd{margin:0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3}.v-schedule .facts small{font-size:13px;color:var(--mute)}
-.v-schedule .warns{display:grid;gap:8px;margin-bottom:12px}.v-schedule .warns:empty{display:none}.v-schedule .warns .btn{margin-top:8px}
-.v-schedule .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.v-schedule .only{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
-.v-schedule .mute{color:var(--mute)}
-.v-schedule .legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:8px;font-size:13px;color:var(--mute)}.v-schedule .legend span{display:inline-flex;align-items:center;gap:6px}
+/* 일정 */
+.v-schedule.view{max-width:860px}.v-schedule.view.wide{max-width:1360px}.v-schedule p{text-wrap:pretty}.v-schedule .mute{color:var(--mute)}
+.v-schedule .pagehead{margin-bottom:8px}.v-schedule .inhead .pagehead{margin-bottom:20px}.v-schedule .inhead h1{outline:0}
+.v-schedule .back{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:-20px 0 4px -6px;padding:0 10px 0 0;border:0;border-radius:var(--r);background:none;color:var(--accent);font:inherit;font-size:17px;cursor:pointer}
+.v-schedule .hero{display:grid;gap:6px;justify-items:start;margin-bottom:28px}.v-schedule .hero>p:first-child{color:var(--mute);font-size:17px}.v-schedule .hero strong{font-size:clamp(46px,9.4vw,88px);line-height:1.02;letter-spacing:-.045em;font-weight:700;font-variant-numeric:tabular-nums}.v-schedule .hero .sub{max-width:56ch;color:var(--mute);font-size:17px}.v-schedule .hero .btn{margin-top:12px}
+.v-schedule .warns{display:grid;gap:10px;margin-bottom:36px}.v-schedule .warns:empty{display:none}.v-schedule .warns .warns,.v-schedule .warns .more{margin:0}.v-schedule .act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.v-schedule .act .btn{white-space:normal;text-align:left}
+.v-schedule .group>h2,.v-schedule h2{font-size:22px}.v-schedule .pad{padding:18px}.v-schedule .empty{display:grid;gap:16px;justify-items:start;padding:20px 4px;font-size:17px}.v-schedule .moreline{justify-content:center;color:var(--accent);font-weight:500}
+/* 체크 줄 */
+.v-schedule .ck{padding:0 0 0 6px;gap:0}.v-schedule .ck+.ck::before{left:54px}.v-schedule .ck-b{flex:none;display:grid;place-items:center;width:48px;min-height:60px;cursor:pointer}.v-schedule .ck-o{flex:1;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 18px 8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.v-schedule .ck-o>.ic{color:var(--line2);margin-left:-4px}.v-schedule .ck:hover{background:var(--fill)}.v-schedule .ck-o:focus-visible{outline-offset:-3px}.v-schedule .ck-o small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.v-schedule .ck.on:not(.pick) .r-t b{color:var(--mute)}
+.v-schedule .ck>.btn{flex:none;margin-right:12px}.v-schedule .ck.late small{color:var(--bad)}.v-schedule .ck.long .ck-o small{-webkit-line-clamp:3}.v-schedule .ck .ck-o small{-webkit-line-clamp:2}.v-schedule .sub>.ck{border-radius:0}
+.v-schedule .sw{position:relative;padding:8px 18px 12px}.v-schedule .sw::before{content:"";position:absolute;top:0;left:18px;right:0;height:1px;background:var(--hair)}.v-schedule .sw .field{display:flex;justify-content:space-between}.v-schedule .sw small{display:block;margin-top:-4px;padding-right:70px;color:var(--mute);font-size:14px}
+.v-schedule .srcs{padding-left:20px}.v-schedule .srcs li{margin:6px 0}.v-schedule .srcs small{font-size:14px;color:var(--mute)}
+/* 전체 일정 */
+.v-schedule .bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:16px}.v-schedule .only{display:flex;align-items:center;gap:10px;min-height:44px;margin-left:auto;cursor:pointer}
+.v-schedule .list details{position:relative}.v-schedule .list details+details::before{content:"";position:absolute;top:0;left:18px;right:0;height:1px;background:var(--hair)}.v-schedule .list summary{cursor:pointer;list-style:none}.v-schedule .list summary::-webkit-details-marker{display:none}.v-schedule .list summary:focus-visible{outline-offset:-3px}.v-schedule .list summary>.ic{color:var(--line2);transition:transform .25s var(--ease)}.v-schedule .list details[open]>summary>.ic{transform:rotate(90deg)}.v-schedule .list summary b{font-weight:600}.v-schedule .list .sub{padding-bottom:10px}
+.v-schedule .legend{display:flex;flex-wrap:wrap;gap:6px 20px;margin-bottom:8px;font-size:14px;color:var(--mute)}.v-schedule .legend span{display:inline-flex;align-items:center;gap:6px}
 .v-schedule .k{width:22px;height:12px;border-radius:3px;background:var(--mute)}.v-schedule .k.crit{background:var(--strong)}.v-schedule .k.done{background:var(--ok)}.v-schedule .k.fl{height:4px;background:var(--panel2);border-bottom:1px solid var(--mute);border-radius:0}
 .v-schedule .g-hold{display:inline-block;flex:none;width:10px;height:10px;margin:0 4px;background:var(--bad);transform:rotate(45deg)}
 /* 간트 */
-.v-schedule .gantt{--name:248px;position:relative;overflow:auto;max-height:calc(100vh - 130px);min-height:360px;background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.v-schedule .gantt{--name:248px;position:relative;overflow:auto;max-height:calc(100vh - 190px);min-height:360px;margin-bottom:16px;border-radius:var(--r2);background:var(--bg);box-shadow:0 0 0 1px var(--hair)}
 .v-schedule .g-inner{position:relative;width:calc(var(--name) + var(--gw))}
 .v-schedule .g-row{display:flex;height:34px}.v-schedule .g-name{position:sticky;left:0;z-index:3;flex:none;width:var(--name);display:flex;align-items:center;gap:6px;padding:0 8px 0 28px;border:0;border-right:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;text-align:left}
 .v-schedule button.g-name{cursor:pointer}.v-schedule button.g-name:focus-visible{outline-offset:-3px}.v-schedule .g-name span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v-schedule .g-row:hover .g-name{background:var(--panel)}
@@ -27,34 +34,19 @@
 .v-schedule .g-lab{position:absolute;top:0;line-height:34px;font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
 .v-schedule .g-order{display:inline-block;width:0;height:0;border:6px solid transparent;border-top:9px solid var(--blue);border-bottom:0}.v-schedule .g-track .g-order{position:absolute;top:4px;margin-left:-6px;z-index:1}
 .v-schedule .g-row.sel .g-name,.v-schedule .g-row.sel:hover .g-name{background:var(--bluebg);font-weight:600}.v-schedule .g-row.link .g-name{background:var(--panel2)}
-/* 목록 */
-.v-schedule .tasks,.v-schedule .plain,.v-schedule .orders,.v-schedule .wrap ul{list-style:none;margin:0;padding:0}
-.v-schedule .task{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
-.v-schedule .tname{flex:1 1 200px;display:flex;flex-direction:column;min-height:44px;justify-content:center;padding:4px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.v-schedule .tname:hover b{text-decoration:underline}.v-schedule .tname span{font-size:14px;color:var(--mute)}.v-schedule .tname .wx{color:var(--warn)}
-.v-schedule .task.crit .tname b{text-decoration:underline;text-decoration-color:var(--strong);text-decoration-thickness:4px;text-underline-offset:4px}.v-schedule .task.done .tname b{color:var(--mute);font-weight:500}
-.v-schedule .quick{display:flex;gap:8px}
-.v-schedule .week{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px 48px;max-width:1120px}.v-schedule .week section{margin-bottom:28px}.v-schedule .week h2{margin-bottom:8px}.v-schedule .week aside h2{font-size:18px}
-.v-schedule .wrap{padding-bottom:12px}.v-schedule .wrap .task{border:0;padding-bottom:0}.v-schedule .wrap+.wrap{border-top:1px solid var(--line)}.v-schedule .tip{font-size:15px;padding:4px 0}
-.v-schedule .plain li{display:grid;grid-template-columns:84px 1fr;gap:8px;padding:6px 0;align-items:center}.v-schedule .plain b{font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}.v-schedule .lnk{border:0;padding:0;background:none;color:var(--blue);font:inherit;text-align:left;text-decoration:underline;cursor:pointer}
-.v-schedule .list,.v-schedule .orders{max-width:860px}.v-schedule details>summary{display:flex;align-items:center;gap:8px;min-height:48px;cursor:pointer;list-style:none}.v-schedule details>summary::-webkit-details-marker{display:none}.v-schedule details[open]>summary .ic{transform:rotate(90deg)}
-.v-schedule .list summary{padding:0 10px;background:var(--panel);border-radius:var(--r);margin-top:8px}.v-schedule .list summary span{font-size:14px;color:var(--mute)}.v-schedule .list summary .when{margin-left:auto}.v-schedule .list .tasks{padding:0 10px}
-.v-schedule .orders{margin-top:8px}.v-schedule .orders li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}.v-schedule .orders label{flex:1;display:grid;gap:2px;cursor:pointer}.v-schedule .orders input{margin-top:2px}.v-schedule .orders small{font-size:14px;color:var(--mute)}.v-schedule .orders .done label{color:var(--mute)}
-.v-schedule .foot{display:grid;gap:20px;margin-top:24px;max-width:860px}.v-schedule .opts{display:flex;flex-wrap:wrap;gap:8px 40px}.v-schedule .opts small{color:var(--mute);font-size:13px}.v-schedule .foot h3{margin-bottom:8px}.v-schedule .src summary{color:var(--blue)}.v-schedule .src summary::before{content:"+";font-weight:700}.v-schedule .src[open] summary::before{content:"-"}.v-schedule .src ul{padding-left:20px}.v-schedule .src li{margin:6px 0}.v-schedule .src small{font-size:14px;color:var(--mute)}
-@media(max-width:1000px){.v-schedule .week{grid-template-columns:minmax(0,1fr);gap:0}}
-@media(max-width:700px){.v-schedule .facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;width:100%}.v-schedule .facts dd{font-size:18px}.v-schedule .quick{width:100%}.v-schedule .quick .btn{flex:1}.v-schedule .bar .seg button{padding:0 11px}}
-/* 창 안(모달은 body에 붙는다) */
-.v-schedule.taskdlg{display:grid;gap:12px}.v-schedule.taskdlg h4{font-size:16px}.v-schedule.taskdlg dl{margin:0}.v-schedule.taskdlg .kv{display:grid;grid-template-columns:84px 1fr;gap:8px;padding:5px 0;font-size:15px}.v-schedule.taskdlg dt{color:var(--mute)}.v-schedule.taskdlg dd{margin:0}
-.v-schedule.taskdlg .form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.v-schedule.taskdlg .full{grid-column:1/-1}.v-schedule.taskdlg .checks{background:var(--panel);border-radius:var(--r);padding:12px}.v-schedule.taskdlg .suf{font-size:13px;flex:none}
-@media(max-width:480px){.v-schedule.taskdlg .form{grid-template-columns:1fr}}
-.v-schedule .plain .lnk{min-height:44px;margin:-6px 0}.v-schedule .g-band.rain span{color:var(--ink)}
+.v-schedule .g-band.rain span{color:var(--ink)}
+/* 작업 창 */
+.v-schedule.taskdlg{display:grid;gap:16px}.v-schedule.taskdlg h4{font-size:17px;font-weight:600}.v-schedule.taskdlg .when strong{font-size:22px;font-weight:600;letter-spacing:-.02em}.v-schedule.taskdlg .group,.v-schedule.taskdlg .more{margin:0}.v-schedule.taskdlg dl{display:grid;gap:12px;margin:0}.v-schedule.taskdlg dt{color:var(--mute);font-size:14px}.v-schedule.taskdlg dd{margin:0}
+.v-schedule.taskdlg .form{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.v-schedule.taskdlg .full{grid-column:1/-1}.v-schedule.taskdlg .checks{display:grid;gap:4px}.v-schedule.taskdlg .suf{font-size:13px;flex:none}
 /* 공정률 */
-.v-schedule .prog .facts .btn{align-self:center;justify-self:start}
-.v-schedule .prog{display:grid;gap:8px;margin-bottom:14px}.v-schedule .prog .facts{align-items:flex-start}.v-schedule .prog .note .btn{white-space:normal;text-align:left}.v-schedule .prog .note .row{margin-top:8px}
-.v-schedule .progtab{display:grid;gap:32px;max-width:960px}.v-schedule .progtab h2{margin-bottom:8px}.v-schedule .how{font-size:15px;max-width:68ch}
 .v-schedule .ln{width:22px;height:0;border-top:2px solid var(--accent)}.v-schedule .ln.plan{border-top:2px dashed var(--mute)}.v-schedule .k.act{background:var(--accent)}.v-schedule .tickkey{width:3px;height:16px;background:var(--ink)}
+.v-schedule .progtab{display:grid;gap:32px;max-width:960px}.v-schedule .progtab h2{margin-bottom:8px}.v-schedule .how{font-size:15px;max-width:68ch}
 .v-schedule .curve{position:relative;height:260px;margin-bottom:8px}.v-schedule .curve svg{display:block;touch-action:pan-y}.v-schedule .curve text{font-size:13px;fill:var(--mute);font-variant-numeric:tabular-nums}.v-schedule .curve .end{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
 .v-schedule .curve .grid{stroke:var(--line)}.v-schedule .curve .cross{stroke:var(--mute)}.v-schedule .curve .plan,.v-schedule .curve .act{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.v-schedule .curve path.plan{stroke:var(--mute);stroke-dasharray:6 5}.v-schedule .curve .act{stroke:var(--accent)}.v-schedule .curve .wash{fill:var(--accent);opacity:.1}.v-schedule .curve .dot{fill:var(--accent);stroke:var(--bg);stroke-width:2}
 .v-schedule .ctip{position:absolute;top:8px;padding:8px 12px;border-radius:var(--r);background:var(--panel2);font-size:14px;pointer-events:none;white-space:nowrap}.v-schedule .ctip div{display:flex;align-items:center;gap:8px}.v-schedule .ctip[hidden]{display:none}.v-schedule .ctip span{color:var(--mute)}
 .v-schedule .stbars{list-style:none;margin:0;padding:0}.v-schedule .stbars li{display:grid;grid-template-columns:104px minmax(0,1fr) 48px 80px;gap:12px;align-items:center;min-height:36px}.v-schedule .stbars b,.v-schedule .stbars small{text-align:right;font-variant-numeric:tabular-nums}.v-schedule .stbars small{font-size:13px;color:var(--mute)}
 .v-schedule .stbars .track{position:relative;height:14px;background:var(--panel2);border-radius:0 4px 4px 0}.v-schedule .stbars .fill{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:0 4px 4px 0}.v-schedule .stbars .tick{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
-@media(max-width:700px){.v-schedule .bar .seg{flex-wrap:wrap}.v-schedule .stbars li{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;padding:8px 0}.v-schedule .stbars .track{grid-column:1/-1;grid-row:2}}
+@media(max-width:700px){.v-schedule .stbars li{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;padding:8px 0}.v-schedule .stbars .track{grid-column:1/-1;grid-row:2}}
+
+@media(max-width:700px){.v-schedule .back{margin-top:-14px}.v-schedule .hero .btn{width:100%}.v-schedule .only{margin:0}.v-schedule .ck-o{padding-right:14px}}
+.v-schedule.still>*{animation:none}

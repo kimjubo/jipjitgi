@@ -1,6 +1,6 @@
 // '조건으로 만들기' 창: 한 문장이나 칸 → 안 4개 비교 → 적용. 계산은 make.js, 문장 읽기는 wish.js
 import { boxOf } from '../core/units.js';
-import { h, btn, fmt, field, note } from '../core/ui.js';
+import { h, btn, fmt, field, note, more, icon } from '../core/ui.js';
 import { clone } from './geom.js';
 import { MAX_FLOORS } from '../core/model.js';
 import { thumb } from './templates-dialog.js';
@@ -24,7 +24,7 @@ export async function openMake({ store, commit, onDone }) {
   const text = h('textarea', { id: 'mk-text', rows: 2, placeholder: '예: ' + sample(pick), value: keep.text, oninput: () => read() });
   function read() { keep.text = text.value; const r = readWish(text.value, pick); keep.wish = r.wish; hear(r); fields(); }
   function hear(r) { heard.replaceChildren(...(!keep.text.trim() ? ['문장으로 적으면 아래 칸이 채워져. 칸만 골라도 돼.'] : [r.got.length ? `읽은 조건: ${r.got.join(', ')}. ` : '읽은 조건이 없어. 아래 칸에서 골라. ', r.unknown.length ? h('b', `못 알아들은 말: ${r.unknown.join(', ')}`) : null].filter(Boolean))); }
-  const box = h('div.mkf');
+  const box = h('div.mkf'); let extra = false;
   function fields() { const w = W(); box.replaceChildren(...[
     field('무엇을 지을까', { id: 'mk-use', value: w.use || 'house', options: Object.entries(USES).map(([k, u]) => [k, u.name]), onchange: v => { pick = v; text.placeholder = '예: ' + sample(v); W().use = v === 'house' ? '' : v; if (!many()) Object.assign(W(), { homes: 0, per: 0, shops: 0, piloti: false }); fields(); box.querySelector('#mk-use').focus(); } }),
     field('평수', { type: 'number', id: 'mk-py', value: w.py || '', min: 0, max: 300, step: 1, inputmode: 'decimal', placeholder: '상관없음', suffix: '평', onchange: set('py', true) }),
@@ -33,12 +33,12 @@ export async function openMake({ store, commit, onDone }) {
     many() && USES[w.use].shops[1] > 0 && field('가게 수', { id: 'mk-shops', value: w.shops, options: opts(w.shops, [1, 2, 3, 4].map(n => [n, n + '칸'])), onchange: set('shops', true) }),
     w.use !== 'shop' && field(many() ? '방(한 집)' : '방', { id: 'mk-rm', value: w.rooms, options: opts(w.rooms, [1, 2, 3, 4, 5].map(n => [n, n + '개'])), onchange: set('rooms', true) }),
     w.use !== 'shop' && field(many() ? '욕실(한 집)' : '욕실', { id: 'mk-ba', value: w.baths, options: opts(w.baths, [1, 2, 3].map(n => [n, n + '개'])), onchange: set('baths', true) }),
-    field('거실 방향', { id: 'mk-fc', value: w.face, options: [['', '남향(기본)'], ['E', '동향'], ['W', '서향'], ['N', '북향']].concat(w.face === 'S' ? [['S', '남향']] : []), onchange: set('face') }),
+    Object.assign(more('조건 더 고르기', h('div.mkf', [field('거실 방향', { id: 'mk-fc', value: w.face, options: [['', '남향(기본)'], ['E', '동향'], ['W', '서향'], ['N', '북향']].concat(w.face === 'S' ? [['S', '남향']] : []), onchange: set('face') }),
     field('모양', { id: 'mk-sh', value: w.shape, options: [['', '상관없음'], ['ㄱ자', 'ㄱ자'], ['ㄷ자', 'ㄷ자(마당집)']], onchange: set('shape') }),
-    h('div.mkc', [['dress', '안방 드레스룸'], ['study', '서재'], ['easy', '휠체어로 다니기'], ['fit', '지금 땅에 맞추기']].filter(v => !many() || v[0] === 'fit' || v[0] === 'easy').map(([k, l]) => field(l, { type: 'checkbox', id: 'mk-' + k, value: w[k], onchange: set(k) })))].filter(Boolean)); }
+    h('div.mkc', [['dress', '안방 드레스룸'], ['study', '서재'], ['easy', '휠체어로 다니기'], ['fit', '지금 땅에 맞추기']].filter(v => !many() || v[0] === 'fit' || v[0] === 'easy').map(([k, l]) => field(l, { type: 'checkbox', id: 'mk-' + k, value: w[k], onchange: set(k) })))])), { id: 'mk-more', open: extra, ontoggle: e => { extra = e.target.open; } })].filter(Boolean)); }
   function run() {
     const inp = box.querySelector('#mk-py'); W().py = Math.max(0, Number(inp.value) || 0); out.replaceChildren(h('p.loading', '만드는 중')); go.disabled = true;
-    setTimeout(() => { let r; try { r = makePlans(store.project, W(), list); } catch (e) { console.error(e); r = { plans: [], why: ['만들다가 오류가 났어. 조건을 바꿔서 다시 해 봐.'] }; } go.disabled = false; show(r); }, 30);
+    setTimeout(() => { let r; try { r = makePlans(store.project, W(), list); } catch (e) { console.error(e); r = { plans: [], why: ['만들다가 오류가 났어. 조건을 바꿔서 다시 해 봐.'] }; } go.disabled = false; go.classList.toggle('primary', !r.plans.length); show(r); }, 30);
   }
   let plans = [];
   function show({ plans: made, why }) { plans = made;
@@ -50,8 +50,8 @@ export async function openMake({ store, commit, onDone }) {
   }
   function card(v, i) { const d = v.d, r = d.floors.flatMap(f => f.rooms), n = (...t) => r.filter(q => t.includes(q.type)).length, name = '가나다라'[i] + '안';
     return h('article.mk', h('div.th', { class: 'n' + Math.min(2, d.floors.length), html: d.floors.slice(0, 2).map(f => thumb(f, boxOf(d))).join('') }), h('h4', name, h('b', `${v.score.total}점`)), h('p.sub', `${fmt.area(v.area)}, ${d.floors.length}층, ${v.house.use && v.house.use !== 'house' ? unitLine(d) : `방 ${n('bed', 'master', 'study')}, 욕실 ${n('bath')}`}, ${fmt.n(v.size[0] / 1000, 1)}×${fmt.n(v.size[1] / 1000, 1)}m`),
-      h('div.mkm', v.miss.length ? v.miss.map(t => h('p.no', t)) : h('p.yes', '말한 조건에 다 맞아')), scoreBars(v.score), btn('이 안으로 바꾸기', () => use(v, name), { kind: 'primary' }),
-      h('details', h('summary', '바꾼 것과 점수 까닭'), h('ul.mkl', v.changes.map(t => h('li', t))), scoreWhy(v.score)));
+      h('div.mkm', v.miss.length ? v.miss.map(t => h('p.no', t)) : h('p.yes', '말한 조건에 다 맞아')), btn('이 안으로 바꾸기', () => use(v, name), { kind: i ? '' : 'primary' }),
+      h('details.why', h('summary', '바꾼 것과 점수 까닭', icon('chev', 16)), h('ul.mkl', v.changes.map(t => h('li', t))), scoreBars(v.score), scoreWhy(v.score)));
   }
   function use(v, name) { close(); keepDrafts(store, plans, keep.text); commit(`조건으로 만든 ${name}`, (_, p) => { p.house = { ...clone(v.house), draft: tagOf(store, plans.indexOf(v)) }; }); if (v.shear) store.setExt('engineering', o => { o.st = { ...o.st, innerShear: true }; }, {}); onDone(v); } // 안벽도 버텨야 서는 안은 구조 설정까지 함께 켠다
   const go = btn('평면 만들기', run, { kind: 'primary' }); hear(keep.text ? readWish(keep.text, pick) : { got: [], unknown: [] }); fields();

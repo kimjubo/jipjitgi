@@ -1,6 +1,6 @@
 // "이 땅에 얼마나 지을 수 있나" 칸. 계산은 capacity.js, 여기는 숫자·막대·그림만
 import { boxOf } from '../core/units.js';
-import { h, btn, field, note, fmt } from '../core/ui.js';
+import { h, btn, field, note, more, fmt } from '../core/ui.js';
 import { ZONES, checkRules, permitPath } from '../engine/rules.js';
 import { northVec } from '../engine/sitegeo.js';
 import { capacity, pick, reason, section, quads, minGap, MAX_FLOORS } from './capacity.js';
@@ -13,8 +13,8 @@ export function createCapacity({ store, askOrd }) {
   const gIn = h('input', { type: 'range', min: 10, step: 1, id: 'cap-g', oninput: e => { want = +e.target.value >= +e.target.max ? Infinity : +e.target.value; tune(); } }), gOut = h('output', { htmlFor: 'cap-g' });
   const save = (k, lo, hi) => v => { if (!Number.isFinite(v)) return; const mm = v > 0 ? Math.round(Math.min(hi, Math.max(lo, v * 1000))) : 0; store.setExt('capacity', o => { o[k] = mm; }, INIT); };
   const fh = field('한 층 높이', { type: 'number', min: 2.2, max: 6, step: .1, suffix: 'm', hint: '바닥에서 윗층 바닥까지', onchange: v => save('fh', 2200, 6000)(v) }), gap = field('이웃 경계에서 띄울 거리', { type: 'number', min: 0, max: 20, step: .1, suffix: 'm', onchange: v => save('gap', 0, 20000)(v) }), gapHint = h('small'); gap.append(gapHint);
-  const sliders = h('div.sliders', h('div.sl', h('label', { htmlFor: 'cap-n' }, '층수'), nIn, nOut), h('div.sl', h('label', { htmlFor: 'cap-g' }, '연면적'), gIn, gOut), res), body = h('div.capbody', h('div.capfigs', h('figure', cut, cutCap), h('figure', plan, planCap)), h('div.capside', sliders, h('div.two', fh, gap)));
-  const el = h('section.cap', { 'aria-label': '지을 수 있는 크기' }, h('h2', '이 땅에 얼마나 지을 수 있나'), lead, stats, warns, body, foot);
+  const sliders = h('div.sliders', h('div.sl', h('label', { htmlFor: 'cap-n' }, '층수'), nIn, nOut), h('div.sl', h('label', { htmlFor: 'cap-g' }, '연면적'), gIn, gOut), res), body = h('div.capbody', sliders, h('div.capfigs', h('figure', cut, cutCap), h('figure', plan, planCap)), more('층 높이와 띄울 거리 바꾸기', h('div.two', fh, gap)), more('어떻게 계산했나', foot));
+  const el = h('section.cap', { 'aria-label': '지을 수 있는 크기' }, lead, stats, warns, body);
   const pair = (k, v, s) => h('div', h('dt', k), h('dd', v), s && h('dd.sub', s));
 
   const widePair = (...a) => { const e = pair(...a); e.className = 'wide'; return e; };
@@ -75,5 +75,7 @@ export function createCapacity({ store, askOrd }) {
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="집을 놓을 수 있는 자리 ${m2(cap.levels[0].area)}" font-size="13" fill="#111">${o}</svg>`;
   }
   let seen = 0; const ro = new ResizeObserver(() => { if (cut.clientWidth !== seen) { seen = cut.clientWidth; paint(); } }); ro.observe(cut);
-  return { el, draw, destroy: () => ro.disconnect() };
+  /** 줄에 적을 한마디 */
+  const brief = () => cap && cap.gross >= 10 ? `최대 ${m2(cap.gross)}` : '자리가 모자라';
+  return { el, draw, brief, destroy: () => ro.disconnect() };
 }

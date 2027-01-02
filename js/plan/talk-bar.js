@@ -10,7 +10,9 @@ export function talkBar({ S, store, commit, stage, say, redraw }) {
   let dead = false, ctl = null, mark = null; // mark: 말로 고친 직후의 집. 그 뒤 손을 대면 되돌리기 단추를 거둔다
   const input = h('input', { id: 'pl-talk', type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'send', placeholder: '말로 고치기. 예: 주방 1m 넓혀 줘', 'aria-label': '말로 고치기' }), out = h('div.tk-out', { role: 'status' });
   const chip = (t, on) => h('button.tk-chip', { type: 'button', onclick: on }, t);
-  const idle = () => { mark = null; out.replaceChildren(h('div.tk-ex', (isComplex(store.project) ? EXAMPLES_BUILDING : EXAMPLES).map(t => chip(t, () => { input.value = t; send(); })))); };
+  const ex = h('div.tk-ex', { role: 'group', 'aria-label': '이렇게 말해 봐', onpointerdown: e => e.preventDefault() }); // 누르는 동안 입력칸 초점을 지켜야 예시가 안 사라진다
+  const hints = () => ex.replaceChildren(...(isComplex(store.project) ? EXAMPLES_BUILDING : EXAMPLES).map(t => chip(t, () => { input.value = t; send(); })));
+  const idle = () => { mark = null; out.replaceChildren(); };
   const line = (cls, L) => L.length ? h('p.' + cls, L.join('. ').replace(/\.\.+/g, '.')) : '';
   async function floors(target) {
     const onDone = v => { S.floor = v?.floor ?? store.project.house.floors.length - 1; S.sel = null; redraw(); stage.fit(); out.replaceChildren(h('p.ok', `${S.floor + 1}층을 올렸어`), undoBtn()); mark = store.project.house; };
@@ -28,7 +30,7 @@ export function talkBar({ S, store, commit, stage, say, redraw }) {
     out.replaceChildren(...[h('div.tk-msg', !!o.heard?.length && line('mute', o.heard), line('ok', o.done), line('no', o.miss), line('mute', o.notes.map(t => '살펴볼 것: ' + t)),
       o.ask && h('div.tk-ask', h('b', o.ask.text), o.ask.options.map(v => chip(v.label, () => show(runCommands(store.project, [v.cmd], { at: S.floor }), text))))),
       h('div.tk-act', o.ok && undoBtn(), !ai && !o.ask && o.unread?.length && hasAI() ? btn('AI로 다시 읽기', () => again(o.unread.join(', '))) : null, !ai && !o.ask && o.unread?.length && hasAI() ? h('span.mute', '누르면 네 Claude 사용량을 써') : null)].filter(Boolean));
-    if (o.ok) input.focus({ preventScroll: true }); if (innerWidth <= 900) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (o.ok) input.focus({ preventScroll: true }); 
   }
   async function again(text) {
     ctl?.abort(); const my = ctl = new AbortController(), old = [...out.childNodes]; out.replaceChildren(h('p', 'AI가 읽는 중'), h('div.tk-act', btn('그만', () => { my.abort(); out.replaceChildren(...old); })));
@@ -42,7 +44,7 @@ export function talkBar({ S, store, commit, stage, say, redraw }) {
     const t = input.value.trim(); if (!t) return input.focus(); ctl?.abort();
     show(editByText(store.project, t, { at: S.floor, sel: S.sel?.kind === 'room' ? S.sel.id : undefined }), t);
   }
-  const el = h('form.talk', { onsubmit: e => { e.preventDefault(); if (!e.isComposing) send(); } }, h('div.tk-in', input, h('button.btn.primary', { type: 'submit' }, '고치기')), out); idle();
+  const el = h('form.talk', { onsubmit: e => { e.preventDefault(); if (!e.isComposing) send(); } }, h('div.tk-in', input, h('button.btn.primary', { type: 'submit' }, '고치기')), ex, out); input.addEventListener('focus', hints); hints(); idle();
   const off = store.subscribe((p, why) => { if (mark && !String(why).startsWith('ext:') && p.house !== mark) setTimeout(() => { if (!dead && mark && store.project.house !== mark) idle(); }, 0); });
   return { el, stop() { dead = true; ctl?.abort(); off(); } };
 }

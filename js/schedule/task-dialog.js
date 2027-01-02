@@ -1,5 +1,5 @@
 // 작업 하나 보기·기록, 작업 추가 창
-import { h, modal, field, badge, toast, confirmBox, fmt } from '../core/ui.js';
+import { h, modal, field, badge, toast, confirmBox, fmt, more } from '../core/ui.js';
 import { STAGES, stageOf } from '../data/stages.js';
 import { fresh, parseDay } from '../engine/schedule.js';
 const set = (store, fn) => store.setExt('schedule', o => { o.records ||= {}; o.custom ||= []; fn(o); }, fresh());
@@ -28,13 +28,13 @@ export async function openTask(ctx, tasks, orders, id) {
   const fs = field('실제 시작일', { type: 'date', value: r.start || '' }), fe = field('실제 끝난 날', { type: 'date', value: r.end || '' }), fd = field('기간', { type: 'number', value: r.days || t.planDays, min: 1, max: 365, suffix: cal[t.cal] }), fl = field('늦어진 날', { type: 'number', value: r.delay || 0, min: 0, max: 365, suffix: '일' }), fw = field('늦어진 까닭', { value: r.why || '', placeholder: '비, 자재 늦음, 인부 부족', maxLength: 80 });
   const boxes = t.check.map((c, i) => field(c, { type: 'checkbox', value: (r.checks || []).includes(i) })), st = STATUS[t.status];
   const row = (k, v) => v && h('div.kv', h('dt', k), h('dd', v));
-  const body = h('div.v-schedule.taskdlg', h('div.row', badge(...st), t.critical && badge('warn', '주공정'), t.hold && badge('fail', '멈춤점'), h('span.mute', stageOf(t.stage).name)), t.tip && h('p.lead', t.tip),
-    h('dl', row('계획', +t.start === +t.end ? fmt.date(t.start) : `${fmt.date(t.start)} ~ ${fmt.date(t.end)}`), t.slip > 0 && row('처음 계획', `${fmt.date(t.planStart)} ~ ${fmt.date(t.planEnd)} (${t.slip}일 밀림)`), row('담당', t.who), row('여유', t.critical ? '없음. 하루 늦으면 입주도 하루 늦어' : t.float > 0 ? `${t.float}일까지 늦어도 입주일은 그대로` : t.float === 0 ? '없음' : ''), row('날씨', t.weatherNote || (t.weather && `${t.weather}에 약한 작업`)), row('앞 작업', names(t.deps).join(', ')), row('뒤 작업', next.join(', ')), row('기간 근거', t.basis || (t.custom ? '' : '기준값. 업체와 확인')), mine.length > 0 && row('자재 주문', mine.map(o => `${fmt.date(o.order)}까지 ${o.names.join(', ')}`).join(' / '))),
-    boxes.length > 0 && h('div.checks', h('h4', '넘어가기 전에 확인'), boxes), h('h4', '기록'), h('div.form', fs, fe, fd, fl, h('div.full', fw)));
-  const v = await modal({ title: t.name, body, actions: [t.custom ? { label: '삭제', value: 'del', kind: 'danger' } : { label: '이 작업 빼기', value: 'skip', kind: 'ghost' }, { label: '저장', value: 'save', kind: t.status === 'done' ? 'primary' : '' }, ...(t.status === 'done' ? [] : [{ label: '완료', value: 'done', kind: 'primary' }])] });
+  const body = h('div.v-schedule.taskdlg', h('div.when', h('strong', +t.start === +t.end ? fmt.date(t.start) : `${fmt.date(t.start)} ~ ${fmt.date(t.end)}`), h('p.mute', `${stageOf(t.stage).name} · ${t.who || '담당 안 정함'} · ${st[1]}${t.slip > 0 ? ` · 처음보다 ${t.slip}일 밀림` : ''}`)), (t.critical || t.hold) && h('p', t.hold && badge('fail', '검측 받고 넘어가'), t.critical && ' 하루 늦으면 입주도 하루 늦어.'), t.tip && h('p', t.tip),
+    boxes.length > 0 && h('div.checks', h('h4', '넘어가기 전에 확인'), boxes), h('div.form', fs, fe), more('기간 고치기·늦어진 까닭', h('div.form', fd, fl, h('div.full', fw))),
+    more('자세히', h('dl', t.slip > 0 && row('처음 계획', `${fmt.date(t.planStart)} ~ ${fmt.date(t.planEnd)}`), row('여유', t.critical ? '없음' : t.float > 0 ? `${t.float}일까지 늦어도 입주일은 그대로` : t.float === 0 ? '없음' : ''), row('날씨', t.weatherNote || (t.weather && `${t.weather}에 약한 작업`)), row('앞 작업', names(t.deps).join(', ')), row('뒤 작업', next.join(', ')), row('기간 근거', t.basis || (t.custom ? '' : '기준값. 업체와 확인')), mine.length > 0 && row('자재 주문', mine.map(o => `${fmt.date(o.order)}까지 ${o.names.join(', ')}`).join(' / ')))));
+  const v = await modal({ title: t.name, body, actions: [t.custom ? { label: '삭제', value: 'del', kind: 'danger' } : { label: '이 작업 빼기', value: 'skip', kind: 'ghost' }, { label: '저장', value: 'save', kind: t.status === 'done' ? 'primary' : '' }, ...(t.status === 'done' ? [] : [{ label: '끝냈어', value: 'done', kind: 'primary' }])] });
   if (!v) return;
   if (v === 'del') { if (await confirmBox('작업을 지울까', `${t.name}. 앞뒤 작업은 다시 이어져.`, '지우기')) set(store, o => { o.custom = o.custom.filter(c => c.id !== id); delete o.records[id]; }); return; }
-  if (v === 'skip') { if (await confirmBox('이 작업을 뺄까', `${t.name}이(가) 필요 없는 집일 때만 빼.${t.hold ? ' 이건 확인을 받는 멈춤점이라 빼면 위험해.' : ''} 아래 '뺀 작업'에서 되돌릴 수 있어.`, '빼기')) set(store, o => { o.records[id] = { ...o.records[id], skip: true }; }); return; }
+  if (v === 'skip') { if (await confirmBox('이 작업을 뺄까', `${t.name}이(가) 필요 없는 집일 때만 빼.${t.hold ? ' 이건 확인을 받는 멈춤점이라 빼면 위험해.' : ''} 일정 첫 화면 아래 '뺀 작업'에서 되돌릴 수 있어.`, '빼기')) set(store, o => { o.records[id] = { ...o.records[id], skip: true }; }); return; }
   const start = fs.value(), end = fe.value(), checks = boxes.map((b, i) => b.value() ? i : -1).filter(i => i >= 0), days = Math.round(fd.value()), extra = { days: days >= 1 && days !== t.planDays ? Math.min(days, 365) : 0, delay: Math.min(365, Math.max(0, Math.round(fl.value()) || 0)), why: fw.value().trim(), checks };
   if ((start && parseDay(start) == null) || (end && parseDay(end) == null)) return toast('날짜를 다시 봐', 'bad'); if (start && end && start > end) return toast('끝난 날이 시작일보다 빨라', 'bad');
   if (end && end > fmt.iso(new Date())) return toast('끝난 날은 오늘까지만 적을 수 있어', 'bad');

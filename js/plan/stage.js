@@ -7,7 +7,7 @@ const CUR = { N: 'ns-resize', S: 'ns-resize', E: 'ew-resize', W: 'ew-resize', NW
 /** opt: {S, store, commit(label, fn), onSelect(), onDraft(d|null), onPlace(result), say(msg)} */
 export function createStage(host, { S, store, commit, onSelect, onDraft, say, onTrace }) {
   const svg = document.createElementNS(NS, 'svg'), base = document.createElementNS(NS, 'g'), over = document.createElementNS(NS, 'g'), under = document.createElementNS(NS, 'image');
-  svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'application'); svg.setAttribute('aria-label', '평면 그림판. 방을 고르고 방향키로 옮겨. 오른쪽 목록에서도 고를 수 있어.'); under.setAttribute('class', 'trace'); under.setAttribute('preserveAspectRatio', 'none'); under.style.display = 'none'; svg.append(base, under, over); host.prepend(svg);
+  svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'application'); svg.setAttribute('aria-label', '평면 그림판. 방을 고르고 방향키로 옮겨. 방 목록에서도 고를 수 있어.'); under.setAttribute('class', 'trace'); under.setAttribute('preserveAspectRatio', 'none'); under.style.display = 'none'; svg.append(base, under, over); host.prepend(svg);
   let W = 800, H = 500, u = 20, x0 = 0, y0 = 0, draft = null, drag = null, raf = 0, rafAll = false, fitted = false; const ptrs = new Map(); let pinch = null, coarse = matchMedia('(pointer:coarse)').matches;
   const D = () => draft?.d || store.derived, P = () => draft?.p || store.project, F = () => D().floors[S.floor], floorsNow = () => store.project.house.floors, sys = () => store.project.house.system;
 
@@ -15,7 +15,7 @@ export function createStage(host, { S, store, commit, onSelect, onDraft, say, on
   function paint() { raf = 0; svg.setAttribute('viewBox', `${x0} ${y0} ${W * u} ${H * u}`); if (rafAll) base.innerHTML = drawPlan(P(), D(), S, { x: x0, y: y0, w: W * u, h: H * u, u }, { dragging: !!drag }); rafAll = false; base.style.opacity = S.trace ? .3 : ''; over.innerHTML = drawOverlay(D(), S, { x: x0, y: y0, w: W * u, h: H * u, u }, coarse); }
   const draw = (all = true) => { rafAll ||= all; raf ||= requestAnimationFrame(paint); };
   function fit() {
-    const rs = store.project.house.floors.flatMap(f => f.rooms), b = rs.length ? bboxOf(rs) : { x: 0, y: 0, w: 8000, h: 8000 }, padL = S.opts.dims ? 68 : 26, padT = S.opts.dims ? 60 : 40, padR = 26, padB = 64;
+    const rs = store.project.house.floors.flatMap(f => f.rooms), b = rs.length ? bboxOf(rs) : { x: 0, y: 0, w: 8000, h: 8000 }, low = H < 320, padL = S.opts.dims ? 68 : 26, padT = S.opts.dims ? low ? 54 : 74 : low ? 20 : 40, padR = 26, padB = low ? 18 : 64; // 시트가 올라와 낮아지면 여백부터 줄인다
     u = Math.max(b.w / Math.max(80, W - padL - padR), b.h / Math.max(80, H - padT - padB)); x0 = b.x + b.w / 2 - (padL + (W - padL - padR) / 2) * u; y0 = b.y + b.h / 2 - (padT + (H - padT - padB) / 2) * u; draw();
   }
   const zoomAt = (px, py, k) => { const n = G.clamp(u * k, 1.5, 120), wx = x0 + px * u, wy = y0 + py * u; u = n; x0 = wx - px * u; y0 = wy - py * u; draw(); };
@@ -86,7 +86,7 @@ export function createStage(host, { S, store, commit, onSelect, onDraft, say, on
   const LABEL = { room: '방 옮기기', size: '방 크기', open: '문·창 옮기기', end: '문·창 폭', wall: '벽 끌기' };
 
   function down(e) {
-    if (e.button === 2) return; coarse = e.pointerType !== 'mouse'; svg.focus({ preventScroll: true }); svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, e); e.preventDefault();
+    if (e.button === 2) return; coarse = e.pointerType !== 'mouse'; svg.classList.add('ptr'); svg.focus({ preventScroll: true }); svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, e); e.preventDefault();
     if (ptrs.size === 2) { cancel(); const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; return; }
     if (ptrs.size > 2) return; const p = at(e); if (S.place) { drag = { op: 'place', x: p.x, y: p.y, px: p.px, py: p.py, live: true }; S.ghost = ghostOf(p); draw(false); return; }
     if (S.trace && e.button !== 1 && !S.space) { drag = { op: S.trace.mode === 'move' ? 'photo' : 'pan', trace: true, x: p.x, y: p.y, px: p.px, py: p.py, sx: x0, sy: y0, live: false }; return; }
@@ -121,7 +121,7 @@ export function createStage(host, { S, store, commit, onSelect, onDraft, say, on
     drag = null; if (!g.live && !['size', 'end'].includes(g.t.kind)) { pick(g.t); onSelect(true); } draw();
   }
   const wheel = e => { e.preventDefault(); const p = at(e); if (e.ctrlKey || !e.shiftKey) zoomAt(p.px, p.py, Math.exp(G.clamp(e.deltaY, -120, 120) * .0022)); else { x0 += e.deltaY * u; draw(); } };
-  svg.addEventListener('pointerdown', down); svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up); svg.addEventListener('wheel', wheel, { passive: false }); svg.addEventListener('pointerleave', () => { if (S.ghost && !drag) { S.ghost = null; S.guides = []; draw(false); } });
+  svg.addEventListener('pointerdown', down); svg.addEventListener('keydown', () => svg.classList.remove('ptr')); svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up); svg.addEventListener('wheel', wheel, { passive: false }); svg.addEventListener('pointerleave', () => { if (S.ghost && !drag) { S.ghost = null; S.guides = []; draw(false); } });
   const api = { svg, draw, fit, selectWall, image, nudge, zoom: k => zoomAt(W / 2, H / 2, k), get busy() { return !!drag?.live; }, cancel: () => { S.place = null; S.ghost = null; cancel(); },
     /** 팔레트에서 끌어온 방을 화면 좌표로 놓기 */
     ghostAt(e) { const b = svg.getBoundingClientRect(), inside = e.clientX > b.left && e.clientX < b.right && e.clientY > b.top && e.clientY < b.bottom; S.ghost = inside ? ghostOf(at(e)) : null; draw(false); return inside; }, dropAt: e => dropPlace(at(e)),

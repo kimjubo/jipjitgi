@@ -1,5 +1,5 @@
 // 사진 보관: 어디에 있나, 얼마나 찼나, 백업과 되살리기
-import { h, btn, note, toast, confirmBox, modal, segmented, fmt } from '../core/ui.js';
+import { h, btn, note, toast, modal, fmt, group, row } from '../core/ui.js';
 import { saveFile } from '../core/files.js';
 import * as photos from '../core/photos.js';
 import { zip, unzip } from './zip.js';
@@ -35,11 +35,11 @@ export function storage(L) {
     const busy = async (fn) => { el.classList.add('busy'); try { await fn(); } catch (err) { console.warn(err); toast(err.message || '실패했어', 'bad'); } el.classList.remove('busy'); await draw(); }, up = f => f && busy(async () => { const r = await restore(L, f, s => { say.textContent = s; }); if (r) toast(`사진 ${r.n}장 되살림${r.bad ? `, ${r.bad}장 실패` : ''}`, r.bad ? 'bad' : ''); });
     const pct = e.quota ? Math.min(100, e.usage / e.quota * 100) : null, left = e.quota ? Math.floor((e.quota - e.usage) / (ok.length ? Math.max(1.5e5, bytes / ok.length) : 5e5)) : null;
     fill(el, e.mode === 'memory' ? note('fail', h('b', '이 창에서는 사진이 저장 안 돼. '), '브라우저가 저장소를 막았어(시크릿 창일 때 흔해). 넣은 사진은 창을 닫으면 사라져. 닫기 전에 백업 파일을 저장해.') : null,
-      h('div.where', h('div', h('h2', '사진은 이 기기, 이 브라우저에만 있어'), h('p', '서버로 안 올라가. 그래서 다른 휴대폰이나 컴퓨터에서는 글만 보이고 사진은 안 보여. 브라우저 기록을 지우거나 기기를 잃어버리면 사진도 같이 사라져.'), h('p', '백업 파일을 매주 저장해서 다른 곳(클라우드, 외장하드)에 하나 더 둬. 원본 사진도 휴대폰에서 지우지 마. 여기 사진은 줄인 복사본이라 촬영 시각과 위치 정보가 빠져 있어.')),
-        h('dl.facts', h('div', h('dt', '이 집 사진'), h('dd', `${ok.length}장`), h('small', mb(bytes))), h('div', h('dt', '마지막 백업'), h('dd', at ? fmt.date(at) : '아직 없음'), h('small', at ? (after ? `그 뒤 ${after}장 추가됨` : '사진은 전부 들어 있음') : '')), left != null && h('div', h('dt', '더 넣을 수 있는 양'), h('dd', `약 ${fmt.n(Math.min(left, 99999))}장`), h('small', `브라우저 저장소 ${fmt.n(pct, 1)}% 사용`)))),
-      h('div.row', btn('백업 파일 저장(.zip)', () => busy(() => backup(L, s => { say.textContent = s; })), { icon: 'down', kind: 'primary' }), btn('백업 되살리기', () => file.click(), { icon: 'folder' }), file, e.mode === 'idb' && !e.persisted && btn('자동 삭제 막기', async () => { toast(await photos.persist() ? '브라우저가 마음대로 안 지워' : '브라우저가 거절했어. 백업을 더 자주 해', ''); draw(); }), say),
-      e.persisted && h('p.mute', '자동 삭제 막기 켜짐. 그래도 백업은 해.'), gone > 0 && note('warn', `사진 ${gone}장은 이 기기에 없어. 찍은 기기에서 백업 파일을 만들어 여기서 되살려.`),
-      ok.length ? h('div', h('h3', '이 집 사진'), grid(ok)) : h('p.empty', '아직 사진이 없어. 일지나 "덮기 전 사진"에서 넣어.'));
+      h('section.hero', h('p', '이 집 사진'), h('strong', `${ok.length}장`), h('p.sub', '이 기기, 이 브라우저에만 있어. 기록을 지우거나 기기를 잃어버리면 같이 사라져. 매주 백업해서 클라우드나 외장하드에 하나 더 둬.'), h('div.act', btn('백업 파일 저장(.zip)', () => busy(() => backup(L, s => { say.textContent = s; })), { icon: 'down', kind: 'primary' }), btn('백업 되살리기', () => file.click(), { icon: 'folder' }), file), say),
+      gone > 0 && note('warn', `사진 ${gone}장은 이 기기에 없어. 찍은 기기에서 백업 파일을 만들어 여기서 되살려.`),
+      group('', [row({ title: '마지막 백업', sub: at ? (after ? `그 뒤 ${after}장 추가됨` : '사진은 전부 들어 있어') : null, value: at ? fmt.date(at) : '아직 없음' }), row({ title: '차지한 자리', sub: left != null ? `브라우저 저장소 ${fmt.n(pct, 1)}% 사용. 약 ${fmt.n(Math.min(left, 99999))}장 더 넣을 수 있어` : null, value: mb(bytes) }),
+        e.mode === 'idb' && row({ title: '자동 삭제 막기', sub: '브라우저가 자리가 모자라도 안 지우게. 그래도 백업은 해', value: e.persisted ? '켜짐' : null, control: !e.persisted && btn('켜기', async () => { toast(await photos.persist() ? '브라우저가 마음대로 안 지워' : '브라우저가 거절했어. 백업을 더 자주 해', ''); draw(); }) })], '서버로 안 올라가서 다른 휴대폰이나 컴퓨터에서는 글만 보여. 여기 사진은 줄인 복사본이라 촬영 시각과 위치 정보가 빠져 있으니 원본도 지우지 마.'),
+      ok.length ? grid(ok) : h('p.empty', '아직 사진이 없어. 일지나 덮기 전 사진에서 넣어.'));
   };
   const grid = ids => { const by = {}; ids.forEach(i => (by[L.log.photos[i].date] ||= []).push(i)); const days = Object.keys(by).sort().reverse(); let n = 0; const box = h('div'), more = () => { const part = days.slice(n, n += 8); box.append(...part.map(d => h('section.byday', h('h4', `${d.slice(0, 4)}. ${dayLabel(d)}`), h('div.strip', by[d].map(i => thumb(L, i, () => openPhoto(L, i, by[d], draw))))))); if (n < days.length) { const b = btn('지난 사진 더 보기', () => { b.remove(); more(); }); box.append(b); } }; more(); return box; };
   draw().catch(e => { console.error(e); fill(el, note('fail', '사진 보관함을 못 읽었어. 새로고침해.')); }); return el;

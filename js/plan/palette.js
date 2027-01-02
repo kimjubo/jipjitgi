@@ -1,7 +1,7 @@
 // 추가 팔레트: 방은 누르면 빈자리에 붙고(마우스는 끌어다 놓기도 됨), 문·창은 고른 뒤 벽을 누른다.
 import { ROOM_TYPES } from '../core/model.js';
 import { isComplex } from '../data/uses.js';
-import { h, btn, fmt } from '../core/ui.js';
+import { h, btn, more, segmented, fmt } from '../core/ui.js';
 import { ROOM_SIZE, OPENINGS, freeSpot, addRoom, autoDoor, findRoom, overlap } from './geom.js';
 import { addLift, removeLift } from './lift.js';
 import { hasLift, isLift, LIFT } from '../engine/lift.js';
@@ -20,17 +20,17 @@ export function drawPalette({ S, store, commit, stage, redraw, say, reveal }) {
     const end = q => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); if (!on) return; el.dataset.skip = '1'; setTimeout(() => delete el.dataset.skip, 50); if (stage.ghostAt(q)) stage.dropAt(q); else stage.cancel(); S.place = null; redraw(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', end); };
   const place = p => { S.mode = 'select'; const same = S.place?.preset?.key === p.key; S.place = same ? null : { what: 'opening', preset: p }; S.sel = null; if (!same) reveal(); redraw(); };
-  return h('div.pn', h('h3', '방'), h('p.sub', '누르면 빈자리에 붙어. 마우스로는 그림판까지 끌어다 놓아도 돼.'),
-    h('div.chips', (isComplex(store.project) ? [...BUILD, ...ORDER] : ORDER).map(t => { const [w, hh] = ROOM_SIZE[t]; return h('button.chip', { type: 'button', dataset: { room: t }, onpointerdown: lift(t), onclick: e => { if (!e.currentTarget.dataset.skip) add(t); } }, h('i.sw', { style: { background: ROOM_TYPES[t].color } }), h('span', ROOM_TYPES[t].label, h('small', `${fmt.n(w / 1000, 1)}×${fmt.n(hh / 1000, 1)}m`))); })),
-    liftBox({ S, store, commit, redraw, say, reveal }),
-    h('h3', '문과 창'), h('p.sub', '고른 다음 그림판에서 벽을 눌러.'),
-    h('div.chips', OPENINGS.map(p => h('button.chip', { type: 'button', dataset: { open: p.key }, 'aria-pressed': String(S.place?.preset?.key === p.key), onclick: () => place(p) }, glyph(p.key), h('span', p.label, h('small', p.ext ? '바깥벽에만' : `폭 ${fmt.n(p.w / 1000, 1)}m`))))),
-    S.place && h('div.row', btn('놓기 그만', () => { S.place = null; stage.cancel(); redraw(); }, { icon: 'x' })));
+  const open = (S.addKind ||= 'room') === 'open';
+  return h('div.pn', segmented([['room', '방'], ['open', '문과 창']], S.addKind, v => { S.addKind = v; S.place = null; stage.cancel(); redraw(); }, '무엇을 추가할까'),
+    h('p.sub', open ? '고른 다음 그림에서 벽을 눌러.' : matchMedia('(pointer:coarse)').matches ? '누르면 빈자리에 붙어.' : '누르면 빈자리에 붙어. 그림으로 끌어다 놓아도 돼.'),
+    open ? h('div.chips', OPENINGS.map(p => h('button.chip', { type: 'button', dataset: { open: p.key }, 'aria-pressed': String(S.place?.preset?.key === p.key), onclick: () => place(p) }, glyph(p.key), h('span', p.label, h('small', p.ext ? '바깥벽에만' : `폭 ${fmt.n(p.w / 1000, 1)}m`)))))
+      : h('div.chips', (isComplex(store.project) ? [...BUILD, ...ORDER] : ORDER).map(t => { const [w, hh] = ROOM_SIZE[t]; return h('button.chip', { type: 'button', dataset: { room: t }, onpointerdown: lift(t), onclick: e => { if (!e.currentTarget.dataset.skip) add(t); } }, h('i.sw', { style: { background: ROOM_TYPES[t].color } }), h('span', ROOM_TYPES[t].label, h('small', `${fmt.n(w / 1000, 1)}×${fmt.n(hh / 1000, 1)}m`))); })),
+    !open && Object.assign(more('엘리베이터', liftBox({ S, store, commit, redraw, say, reveal })), { id: 'pl-lift' }));
 }
 /** 엘리베이터 자동으로 넣기·빼기 */
 function liftBox({ S, store, commit, redraw, say, reveal }) {
   const p = store.project, n = p.house.floors.length, has = hasLift(p), all = has && p.house.floors.every(f => f.rooms.some(isLift));
   const put = r => { if (!r.ok) { S.liftMsg = r.why; return redraw(); } S.liftMsg = r.why; commit(r.id ? '엘리베이터 넣기' : '엘리베이터 빼기', fl => { fl.splice(0, fl.length, ...r.floors); const m = r.id && fl[S.floor]?.rooms.find(isLift); S.sel = m ? { kind: 'room', id: m.id } : null; }); say(r.id ? '모든 층에 엘리베이터를 넣었어' : '엘리베이터를 뺐어'); if (r.id) reveal(); };
-  return h('div.liftbox', h('h3', '엘리베이터'), h('p.sub', n < 2 ? '1층집에는 필요 없어. 2층부터 올리면 넣을 수 있어.' : `모든 층 같은 자리에 ${LIFT.people}인승(${LIFT.kg}kg) 승강로를 놓고 문까지 달아. 계단·복도 옆을 먼저 찾고, 없으면 집 바깥에 붙여.`),
+  return h('div.pn', h('p.sub', n < 2 ? '1층집에는 필요 없어. 2층부터 올리면 넣을 수 있어.' : `모든 층 같은 자리에 ${LIFT.people}인승(${LIFT.kg}kg) 승강로를 놓고 문까지 달아. 계단·복도 옆을 먼저 찾고, 없으면 집 바깥에 붙여.`),
     n > 1 && h('div.row', !all && btn(has ? '나머지 층에도 맞추기' : '엘리베이터 자동으로 넣기', () => put(addLift(p)), { icon: 'plus' }), has && btn('엘리베이터 빼기', () => put(removeLift(p)), { icon: 'trash' })), n > 1 && S.liftMsg && h('p.sub', { role: 'status' }, S.liftMsg));
 }

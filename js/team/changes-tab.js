@@ -1,10 +1,11 @@
 // 바뀐 공사: 설계변경·추가공사 장부 화면
 import { uid } from '../core/model.js';
-import { h, btn, badge, field, fmt, modal, note, toast, confirmBox } from '../core/ui.js';
+import { h, btn, badge, field, fmt, modal, note, toast, confirmBox, menu } from '../core/ui.js';
 import { saveFile, csv, copy } from '../core/files.js';
 import { moneyField, digits } from '../budget/parts.js';
 import { toHTML, toText, toBody, looksPrivate } from '../docs/render.js';
 import { TRADES, tradeOf } from './scope.js';
+import { fold, hero } from './parts.js';
 import { contractOf } from './pay.js';
 import { changesInit, newChange, changeTotals, pendingTotals, approvedBefore, missing, signed, STATE, WHO, PROOF } from './changes.js';
 import { changeBlocks } from './change-doc.js';
@@ -36,18 +37,17 @@ export function changesTab(s) {
   }
   async function paper(c) {
     const k = contractOf(s, c.trade), m = s.project.meta, blocks = changeBlocks({ change: c, project: m, trade: tradeOf(c.trade).name, contract: k.known ? k.total : null, before: approvedBefore(ext, c), date: today }), name = `공사변경합의서_${c.date || today}`;
-    const a = await modal({ title: '변경 합의서', wide: true, body: h('div.t-stack', h('p', '두 장 뽑아 둘 다 서명하고 한 장씩 가져. 완료일과 빈칸은 손으로 채워.'), !k.known && note('info', '계약금액이 정해지지 않아 빈칸으로 뒀어. 계약·돈 주기에서 넣으면 채워져.'), h('div.t-doc', { html: toBody(blocks) })), actions: [{ label: '글 복사', value: 'copy' }, { label: '웹문서', value: 'html' }, { label: '워드로', value: 'doc', kind: 'primary' }] }); // toBody가 모든 값을 이스케이프한다
+    const a = await modal({ title: '변경 합의서', wide: true, body: h('div.t-stack', h('p', '두 장 뽑아 둘 다 서명하고 한 장씩 가져. 완료일과 빈칸은 손으로 채워.'), !k.known && note('info', '계약금액이 정해지지 않아 빈칸으로 뒀어. 계약·돈에서 넣으면 채워져.'), h('div.t-doc', { html: toBody(blocks) })), actions: [{ label: '글 복사', value: 'copy' }, { label: '웹문서', value: 'html' }, { label: '워드로', value: 'doc', kind: 'primary' }] }); // toBody가 모든 값을 이스케이프한다
     if (a === 'copy') copy(toText(blocks)); else if (a === 'html') saveFile(name + '.html', toHTML('공사 변경 합의서', blocks), 'text/html'); else if (a === 'doc') saveFile(name + '.doc', toHTML('공사 변경 합의서', blocks, { word: true }), 'application/msword');
   }
   const table = () => saveFile('변경장부.csv', csv([['날짜', '무엇을', '왜', '누가 요청', '계약', '업체', '금액(원, 부가세 포함)', '날수', '상태', '승인한 날', '글로 남긴 것'], ...list.map(c => [c.date, c.what, c.why, lab(WHO, c.who), tradeOf(c.trade).name, c.vendor, c.amount ?? '', c.days ?? '', lab(STATE, c.state), c.okOn, c.proof ? lab(PROOF, c.proof) : ''])]), 'text/csv');
-  const row = c => h('li', h('div', h('b', c.what), c.why && h('p', c.why), h('small', [c.date && fmt.date(fmt.parse(c.date)), lab(WHO, c.who) + ' 요청', c.vendor || tradeOf(c.trade).name].filter(Boolean).join(' · '))),
-    h('div.t-cn', h('strong.num', c.amount == null ? '금액 모름' : c.amount ? signed(c.amount, fmt.man) : '금액 그대로'), h('small', c.days == null ? '날수 모름' : c.days ? signed(c.days, day) : '날짜 그대로')), badge(KIND[c.state], lab(STATE, c.state)),
-    h('div.row', c.state !== 'no' && btn('합의서', () => paper(c), { icon: 'sheet' }), btn('', () => edit(c), { icon: 'edit', kind: 'ghost', title: c.what + ' 고치기' })));
+  const row = c => h('div.r.t-chg', h('button.t-who', { type: 'button', 'aria-label': c.what + ' 고치기', onclick: () => edit(c) }, h('b', c.what), h('small', [c.date && fmt.date(fmt.parse(c.date)), lab(WHO, c.who) + ' 요청', c.vendor || tradeOf(c.trade).name].filter(Boolean).join(' · ')), c.why && h('small', c.why)),
+    h('div.t-cn', h('strong', c.amount == null ? '금액 모름' : c.amount ? signed(c.amount, fmt.man) : '금액 그대로'), h('small', c.days == null ? '날수 모름' : c.days ? signed(c.days, day) : '날짜 그대로')), c.state !== 'ok' && badge(KIND[c.state], lab(STATE, c.state)), c.state !== 'no' && btn('합의서', () => paper(c)));
+  const add = btn('바뀐 공사 적기', () => edit(), { icon: 'plus', kind: 'primary' });
   return [
-    h('section', h('p.t-lead', '바꾸는 건 말로 하지 마. 적고, 합의서에 서명하고, 그다음에 시작해.'), h('div.row.t-cact', btn('바뀐 공사 적기', () => edit(), { icon: 'plus', kind: 'primary' }), list.length > 0 && btn('CSV 저장', table, { icon: 'down' })),
-      list.length > 0 ? [h('div.t-csum', h('div', h('span', '승인된 돈'), h('strong', sum.amount ? signed(sum.amount, fmt.man) : '0원')), h('div', h('span', '승인된 날수'), h('strong', signed(sum.days, day))), h('div', h('span', '물어보는 중'), h('strong', wait.count + '건'))),
-        h('p.t-cap', `승인된 ${sum.count}건만 합계에 들어가.${wait.amount ? ` 물어보는 중인 것을 승인하면 ${signed(wait.amount, fmt.man)} 더 바뀌어.` : ''}${wait.unknown ? ` 금액을 아직 모르는 게 ${wait.unknown}건이야.` : ''}`), h('ul.t-changes', list.map(row))]
-        : h('div.t-empty', h('p', '아직 없어. 창을 키우거나, 콘센트를 더하거나, 땅에서 바위가 나오면 여기 적어.'), h('p', '업체가 "나중에 정산해요"라고 하면 그 자리에서 적고 금액부터 물어봐.'))),
-    h('section', h('h2', '시작하기 전에'), h('ul.t-list', h('li', h('b', '도면이 바뀌어? '), '건축사에게 먼저 전화해. 위치, 면적, 높이가 바뀌면 신고가 필요할 수 있어.'), h('li', h('b', '금액을 몰라? '), '업체에 항목별 금액을 글로 받아. 받기 전에는 시작하지 마.'), h('li', h('b', '줄어드는 것도 적어. '), '빼기로 한 일은 돈도 빼야 해.')))
+    list.length ? hero({ k: '승인된 변경', title: sum.amount ? signed(sum.amount, fmt.man) : '0원', text: `공사는 ${sum.days ? signed(sum.days, day) : '그대로'}. 승인된 ${sum.count}건만 더했어.${wait.count ? ` 물어보는 중인 게 ${wait.count}건 있어.` : ''}${wait.amount ? ` 승인하면 ${signed(wait.amount, fmt.man)} 더 바뀌어.` : ''}${wait.unknown ? ` 금액을 모르는 게 ${wait.unknown}건이야.` : ''}`, actions: [add, menu([btn('CSV 저장', table, { icon: 'down' })])] })
+      : hero({ title: '말로 하지 말고 여기 적어', text: '창을 키우거나, 콘센트를 더하거나, 땅에서 바위가 나오면 적고, 합의서에 서명한 뒤 시작해.', actions: [add] }),
+    list.length > 0 && h('section', h('h2', '장부'), h('div.rows', list.map(row))),
+    fold(s, 'chtip', '시작하기 전에 볼 것', h('ul.t-list', h('li', h('b', '도면이 바뀌어? '), '건축사에게 먼저 전화해. 위치, 면적, 높이가 바뀌면 신고가 필요할 수 있어.'), h('li', h('b', '금액을 몰라? '), '업체에 항목별 금액을 글로 받아. 받기 전에는 시작하지 마. "나중에 정산해요"도 안 돼.'), h('li', h('b', '줄어드는 것도 적어. '), '빼기로 한 일은 돈도 빼야 해.')))
   ];
 }

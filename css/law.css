@@ -1,48 +1,11 @@
-.v-law .pagehead{margin-bottom:16px}
-.v-law .pagehead h1{font-size:26px}
-.v-law .tools{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;margin-bottom:20px}
-.v-law .tools .q{flex:1 1 260px;max-width:420px}
-.v-law .tools .field:not(.q){flex:0 1 200px}
-.v-law .tools .segwrap{max-width:100%}
-.v-law .work{display:grid;grid-template-columns:300px minmax(0,1fr);gap:36px;align-items:start;margin-bottom:32px;scroll-margin-top:72px}
-.v-law .side{position:sticky;top:calc(var(--top) + 16px);max-height:calc(100vh - var(--top) - var(--bot) - 32px);overflow-y:auto;overscroll-behavior:contain;padding:4px}
-.v-law .count{font-size:14px;color:var(--mute);padding:0 10px}
-.v-law .list h2{font-size:14px;font-weight:500;color:var(--mute);padding:14px 10px 4px}
-.v-law .list ul{list-style:none;margin:0;padding:0}
-.v-law .list button:not(.btn){display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:6px 10px;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.v-law .list button:not(.btn):hover{background:var(--panel)}
-.v-law .list button[aria-current],.v-law .list button[aria-current]:not(.btn):hover{background:var(--pinkbg);font-weight:600}
-.v-law .list small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
-.v-law .empty{padding:16px 10px}
-.v-law .read{max-width:760px;outline:none}
-.v-law .read>.btn{display:none}
-.v-law .read .name{font-size:15px;color:var(--mute)}
-.v-law .read header h2{font-size:28px;letter-spacing:-.02em;margin:2px 0 10px}
-.v-law .tag{font-size:14px;color:var(--mute)}
-.v-law .state{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:var(--warn)}
-.v-law .state.ok{color:var(--ok)}
-.v-law .read section{margin-top:28px}
-.v-law .read h3{margin-bottom:8px}
-.v-law blockquote,.v-law .summary{margin:0;padding:18px 20px;border-radius:var(--r);background:var(--panel);line-height:1.75}
-.v-law blockquote p+p,.v-law .summary p+p{margin-top:8px}
-.v-law .more{margin-top:12px;font-size:15px}
-.v-law .src{margin-top:10px;font-size:14px;color:var(--mute)}
-.v-law .src.gap{margin-top:2px;color:var(--warn)}
-.v-law .law .row{margin-top:12px}
-.v-law .kid p{padding:18px 20px;border-radius:var(--r);background:var(--pinkbg);font-size:18px;line-height:1.7}
-.v-law .hit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
-.v-law .hit p+p{margin-top:4px;font-size:15px}
-.v-law .hit .lim{color:var(--mute)}
-.v-law .home>.btn{margin-top:14px}
-.v-law .home>.src{margin:0 0 4px}
-@media(max-width:900px){
-  .v-law .work{display:block}
-  .v-law .side{position:static;max-height:none;overflow:visible;padding:0}
-  .v-law .read{display:none}
-  .v-law .reading .side{display:none}
-  .v-law .reading .read{display:block}
-  .v-law .read>.btn{display:inline-flex;margin:0 0 8px -14px}
-  .v-law .read header h2{font-size:24px}
-  .v-law blockquote,.v-law .summary,.v-law .kid p{padding:14px 16px}
-  .v-law .kid p{font-size:17px}
-}
+.v-law{max-width:780px}.v-law .back{margin:-16px 0 8px -14px}.v-law .back~h1{margin-bottom:24px}
+.v-law .find{position:relative;margin-bottom:28px}.v-law .find .ic{position:absolute;left:18px;top:17px;color:var(--mute);pointer-events:none}.v-law .find input{min-height:56px!important;padding-left:52px!important;border-radius:18px!important;font-size:19px!important}
+.v-law .count{margin:-12px 4px 12px;color:var(--mute);font-size:15px}.v-law .count:empty{display:none}.v-law .empty{padding:40px 0;color:var(--mute);text-align:center}.v-law .empty .btn{margin-top:16px}.v-law .list>.foot{margin:12px 4px 0;color:var(--mute);font-size:14px}.v-law .r-t small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 조문 */
+.v-law .menuwrap{flex:none}
+.v-law .read{outline:none}.v-law .read header{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;position:relative;z-index:5}.v-law .read h1{font-size:clamp(28px,4vw,40px)}.v-law .name{margin-top:6px;color:var(--mute);font-size:17px}
+.v-law .read section{margin-top:28px}.v-law .read h2{font-size:17px;color:var(--mute);font-weight:600;margin-bottom:8px}.v-law .kid p{font-size:clamp(19px,2.2vw,21px);line-height:1.55;letter-spacing:-.005em}
+.v-law blockquote,.v-law .summary{margin:0;padding:20px 22px;border-radius:var(--r2);background:var(--panel);line-height:1.75}.v-law .law p+p{margin-top:8px}.v-law .add{font-size:15px;color:var(--mute)}.v-law .cut{max-height:236px;overflow:hidden;-webkit-mask:linear-gradient(#000 62%,transparent);mask:linear-gradient(#000 62%,transparent)}.v-law .law>.btn{margin:2px 0 0 4px}
+.v-law .gap{display:flex;gap:6px;margin:10px 4px 0;color:var(--warn);font-size:15px}.v-law .gap .ic{margin-top:3px}
+.v-law .hit{display:flex;gap:14px;align-items:flex-start;padding:16px 20px;position:relative}.v-law .hit>.ic{color:var(--accent)}.v-law .hit>.badge{flex:none}.v-law .hit+.hit::before{content:"";position:absolute;top:0;left:20px;right:0;height:1px;background:var(--hair)}.v-law .hit b{display:block;font-weight:600}.v-law .hit small{display:block;color:var(--mute);font-size:14px;margin-bottom:4px}
+.v-law .home .btn{margin-top:14px}.v-law .src{margin:10px 4px 0;color:var(--mute);font-size:14px}.v-law .read>.src{margin-top:32px}

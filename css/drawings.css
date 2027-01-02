@@ -1,30 +1,16 @@
-.v-drawings.view{max-width:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;height:calc(100dvh - var(--top) - var(--bot));min-height:560px}
-.v-drawings .dhead{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
-.v-drawings .dhead h1{font-size:22px}
-.v-drawings .dhead p{flex:1 1 320px;font-size:14px;color:var(--mute)}
-.v-drawings .link{border:0;background:none;padding:0 4px;color:var(--blue);font:inherit;text-decoration:underline;cursor:pointer}
-.v-drawings .msgs{display:grid;gap:8px}.v-drawings .msgs:empty{display:none}
-.v-drawings .work{flex:1;min-height:0;display:grid;grid-template-columns:212px minmax(0,1fr);gap:12px}
-.v-drawings .list{position:relative;overflow-y:auto;padding-right:4px}
-.v-drawings .list h2{font-size:14px;font-weight:600;color:var(--mute);padding:10px 8px 4px}
-.v-drawings .list>div:first-child h2{padding-top:0}
-.v-drawings .list button{display:flex;gap:8px;align-items:baseline;width:100%;min-height:44px;padding:9px 8px;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
-.v-drawings .list button b{flex:none;width:52px;font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
-.v-drawings .list button span{flex:1}
-.v-drawings .list button:hover{background:var(--panel)}
-.v-drawings .list button[aria-current]{background:var(--pinkbg);font-weight:600}.v-drawings .list button[aria-current] b{color:var(--ink)}
-.v-drawings .list em{font-style:normal;font-size:13px;font-weight:600;min-width:22px;padding:0 6px;border-radius:11px;text-align:center;background:var(--blue);color:var(--onblue)}
-.v-drawings .desk{display:flex;flex-direction:column;gap:10px;min-height:0}
-.v-drawings .tbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
-.v-drawings .nav{display:flex;align-items:center;gap:8px;flex:1 1 240px}
-.v-drawings .ttl{display:flex;flex-direction:column;line-height:1.3}.v-drawings .ttl b{font-weight:600}.v-drawings .ttl span{font-size:13px;color:var(--mute)}
-.v-drawings .pick{display:none}
-.v-drawings .tools,.v-drawings .zooms{display:flex;gap:6px;flex-wrap:wrap}.v-drawings .zooms{gap:0;flex-wrap:nowrap}
-.v-drawings .zooms .btn{border-radius:0;margin-left:-1px}.v-drawings .zooms .btn:first-child{border-radius:var(--r) 0 0 var(--r)}.v-drawings .zooms .btn:last-child{border-radius:0 var(--r) var(--r) 0}
-.v-drawings .zoom{min-width:68px;font-variant-numeric:tabular-nums}.v-drawings .minus{font-size:20px;line-height:1}
-.v-drawings .tools .btn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-.v-drawings .stage{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:var(--r);background:var(--panel2);cursor:grab;touch-action:pan-y}
-.v-drawings .stage[hidden]{display:none}
+.v-drawings{--top:calc(var(--bar) + var(--row2))}#main:has(>.v-drawings.one){min-height:0}.v-drawings .link{padding:10px 4px;margin:-10px 0;border:0;background:none;color:var(--accent);font:inherit;cursor:pointer}.v-drawings .msgs{display:grid;gap:8px;margin-bottom:16px}.v-drawings .msgs:empty{display:none}.v-drawings .msgs .btn{margin-top:8px}
+.v-drawings .tip select{background-color:color-mix(in srgb,var(--bg) 18%,transparent)!important;color:inherit;min-height:44px}
+/* 첫 화면: 미리보기 격자와 묶음 목록 */
+.v-drawings .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 20px;margin-bottom:48px}.v-drawings .card{position:relative;display:grid;gap:10px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.v-drawings .card .pic{display:block;aspect-ratio:336/279;padding:8px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px var(--hair);overflow:hidden;transition:transform .3s var(--ease),box-shadow .3s}.v-drawings .card:hover .pic{transform:translateY(-3px);box-shadow:0 0 0 1px var(--hair),var(--lift)}.v-drawings .card img{display:block;width:100%;height:100%;object-fit:contain}.v-drawings .card b{padding-left:4px;font-weight:600}.v-drawings .card .memo-n{position:absolute;right:10px;top:10px}
+.v-drawings .list h2{margin:0 0 10px 4px;font-size:20px}.v-drawings .list .g-t{flex:1}.v-drawings .list .g-t small{margin-left:10px;color:var(--mute);font-size:14px;font-weight:400}.v-drawings .list .g-n{color:var(--mute);font-weight:400}.v-drawings .list .more{margin:0;border-radius:0}.v-drawings .list .more>summary{border-radius:0}.v-drawings .list .more+.more{box-shadow:0 1px 0 var(--hair) inset}.v-drawings .list h2+.more{border-radius:var(--r2) var(--r2) 0 0}.v-drawings .list .more:last-child{border-radius:0 0 var(--r2) var(--r2)}
+.v-drawings .list .more-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 12px;padding:0 8px 12px}.v-drawings .list button{display:flex;gap:10px;align-items:center;min-height:48px;padding:8px 12px;border:0;border-radius:var(--r);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}.v-drawings .list button span{flex:1}.v-drawings .list button small{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}.v-drawings .list button:hover{background:var(--fill)}.v-drawings .list button:focus-visible{outline-offset:-3px}
+.v-drawings em{font-style:normal;font-size:13px;font-weight:600;padding:3px 10px;border-radius:980px;background:var(--pinkbg);color:var(--ink)}
+/* 한 장 보기: 종이가 화면을 채운다 */
+.v-drawings.one{max-width:none;padding:0;height:calc(100dvh - var(--top) - var(--bot))}.v-drawings.one>*{animation:fade .3s both}.v-drawings .desk{position:relative;height:100%;display:flex;flex-direction:column}
+.v-drawings .tbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px}.v-drawings .tbar>.btn{justify-self:start;padding:0 14px 0 8px}.v-drawings .trest{justify-self:end;display:flex;gap:2px}.v-drawings .trest .btn:not(.menu .btn){background:none}.v-drawings .trest .btn:hover{background:var(--fill)!important}
+.v-drawings .pickbox{position:relative;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border-radius:var(--r)}.v-drawings .pickbox:hover{background:var(--fill)}.v-drawings .pickbox .ic{transform:rotate(90deg);color:var(--mute)}.v-drawings .ttl{text-align:center;line-height:1.3}.v-drawings .ttl>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.v-drawings .ttl b{font-weight:600}.v-drawings .ttl span{font-size:13px;color:var(--mute)}.v-drawings .pick{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}.v-drawings .pickbox:has(.pick:focus-visible){outline:3px solid var(--accent)}
+.v-drawings .stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--panel2);cursor:grab;touch-action:pan-y}
+.v-drawings .tools{position:absolute;z-index:3;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:2px;padding:5px;border-radius:980px;background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:saturate(1.8) blur(20px);-webkit-backdrop-filter:saturate(1.8) blur(20px);box-shadow:0 0 0 1px var(--hair),var(--lift)}.v-drawings .tools .btn{background:none}.v-drawings .tools .btn:hover{background:var(--fill)}.v-drawings .tools .btn[aria-pressed=true]{background:var(--accent);color:var(--onblue)}.v-drawings .zooms{display:flex}.v-drawings .zoom{min-width:64px;padding:0 4px;font-variant-numeric:tabular-nums}.v-drawings .minus{font-size:20px;line-height:1}
 .v-drawings .stage.zoomed,.v-drawings .stage[data-mode=measure],.v-drawings .stage[data-mode=pin]{touch-action:none}
 .v-drawings .stage.drag{cursor:grabbing}.v-drawings .stage[data-mode=measure],.v-drawings .stage[data-mode=pin]{cursor:crosshair}
 .v-drawings .stage:focus-visible{outline-offset:-3px}
@@ -40,15 +26,10 @@
 .v-drawings .sbar i{display:block;height:7px;border:solid currentColor;border-width:0 2px 2px}
 .v-drawings .tip{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;width:max-content;max-width:calc(100% - 24px);padding:6px 14px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-size:15px;cursor:default}
 .v-drawings .tip b{font-size:18px;font-variant-numeric:tabular-nums}.v-drawings .tip select{width:auto}
-@media(max-width:900px){
-.v-drawings.view{height:auto;min-height:0;padding-bottom:64px}
-.v-drawings .work{display:block}.v-drawings .list,.v-drawings .ttl{display:none}.v-drawings .pick{display:block;flex:1}
-.v-drawings .nav{flex-basis:100%}.v-drawings .stage{flex:none;height:62dvh;min-height:320px}
-.v-drawings .dhead p{flex-basis:100%;order:3}.v-drawings .dhead h1{flex:1}}
-@media(max-width:900px) and (orientation:portrait){.v-drawings .stage{height:min(62dvh,calc((100vw - 32px)*.707 + 150px))}}
+@media(max-width:760px){.v-drawings .cards{grid-template-columns:1fr 1fr;gap:20px 12px;margin-bottom:36px}.v-drawings .card .pic{padding:4px;border-radius:12px}.v-drawings .list .g-t small{display:block;margin:0}.v-drawings .tbar{grid-template-columns:auto minmax(0,1fr) auto;gap:0;padding:4px}.v-drawings .tbar>.btn{width:44px;padding:0;gap:0;font-size:0}.v-drawings .pickbox{justify-content:center;padding:0 4px}.v-drawings .ttl{text-align:left}.v-drawings .tools .btn{padding:0 12px}.v-drawings .tools .zoom{min-width:52px;padding:0}.v-drawings .sbar{bottom:80px}}
 
 /* 대화상자는 body에 붙어 .v-drawings 밖이라 고유 이름으로 */
-dialog .legend,dialog .export{display:grid;gap:28px}
+dialog .legend{display:grid;gap:28px}dialog .export .more-b{display:grid;gap:12px}
 dialog .legend p,dialog .export p{color:var(--mute);margin-top:4px}
 dialog .legend .syms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px 24px;margin-top:10px}
 dialog .symrow{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:center;font-size:15px}
@@ -56,7 +37,7 @@ dialog .sym{background:#fff;border-radius:4px;aspect-ratio:1}dialog .sym svg{dis
 dialog .nos{display:grid;grid-template-columns:32px 1fr;margin:8px 0 0}dialog .nos dt{font-weight:600}dialog .nos dd{margin:0}
 dialog .legend .src,dialog .export .src,dialog .body .src{font-size:13px;color:var(--mute);margin-top:10px}
 dialog .export .opts{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
-dialog .export .chk{display:flex;align-items:center;gap:8px;min-height:44px}
+dialog .export .opts .field{flex:1 1 100%}
 dialog .export .prog:not(:empty){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}dialog .export .prog span{flex:1 1 200px;font-size:15px}
 dialog .export progress{flex:1 1 100%;height:10px;accent-color:var(--blue)}
 dialog .export .dx{display:grid;gap:12px;margin-top:12px;justify-items:start}
@@ -65,5 +46,4 @@ dialog .mini{background:#fff;border-radius:4px;align-self:start;overflow:hidden}
 dialog .checks{list-style:none;margin:6px 0 0;padding:0;font-size:15px}dialog .checks li{display:flex;gap:8px;padding:4px 0}dialog .checks .ic{margin-top:4px;color:var(--ok)}dialog .checks .bad .ic{color:var(--bad)}dialog .checks small{display:block;font-size:13px;color:var(--mute)}
 .memo{display:grid;grid-template-columns:86px 1fr auto;gap:10px;width:100%;min-height:44px;padding:10px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}.memo small{color:var(--mute);font-size:13px}.memo.done span{color:var(--mute)}
 @media(max-width:600px){dialog .dxgrid{grid-template-columns:1fr}.memo{grid-template-columns:78px 1fr}.memo small{grid-column:2}}
-.v-drawings .dhead .link{padding:12px 8px;margin:-12px -8px}.v-drawings .list button:focus-visible{outline-offset:-3px}
 dialog .export .made{display:grid;gap:10px;justify-items:start;margin-top:12px}dialog .export .made:empty{display:none}dialog .export section>.row{margin-top:12px}

@@ -1,7 +1,4 @@
-.v-place{max-width:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;height:calc(100vh - var(--top) - var(--bot));height:calc(100dvh - var(--top) - var(--bot))}
-.v-place [hidden]{display:none!important}.v-place .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.v-place.off{display:grid;grid-template-columns:none;align-content:start;gap:16px;padding:32px 24px;height:auto;max-width:70ch}
-.v-place .scene{position:relative;overflow:hidden;isolation:isolate;background:var(--panel2)}
+@import url("float.css");
 .v-place .flat,.v-place .stagebox,.v-place .rv,.v-place .rv>div{position:absolute;inset:0}.v-place .flat{z-index:0}.v-place :is(.flat,.rv)>div{width:100%;height:100%}
 /* 카카오 확대 단추는 우리 단추와 겹쳐 숨긴다 */
 .v-place .stagebox.road::before{display:none}.v-place .rv [id^=_box_util_]{display:none!important}
@@ -11,19 +8,14 @@
 .v-place .stagebox canvas{position:absolute;inset:0;z-index:3;touch-action:none;display:block}.v-place .stagebox canvas:focus-visible{outline-offset:-4px}
 .v-place .layer{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;will-change:transform}.v-place .roofs{position:absolute;inset:0;pointer-events:none;isolation:isolate}.v-place .roofs>div{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}.v-place .roofs img{position:absolute;max-width:none}.v-place .near{-webkit-mask:radial-gradient(closest-side,#000 82%,transparent);mask:radial-gradient(closest-side,#000 82%,transparent)}
 .v-place .stagebox::before{content:"지도 © Kakao";position:absolute;left:8px;bottom:6px;z-index:4;font-size:12px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
-.v-place .cams{position:absolute;z-index:6;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}.v-place .cams>*{pointer-events:auto}.v-place .cams .seg button{min-height:44px}
-.v-place .camset{display:flex;border-radius:var(--r);overflow:hidden;background:var(--bg)}.v-place .camset .btn{border:0;border-radius:0;padding:0 13px;background:var(--bg)}
-.v-place .needle{margin-left:auto;width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:13px;position:relative;transform:rotate(var(--a,0deg))}.v-place .needle b{font-weight:600;transform:rotate(calc(var(--a,0deg)*-1))}.v-place .needle i{position:absolute;left:50%;top:5px;margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom:14px solid var(--pink)}
-.v-place .hud{position:absolute;z-index:6;inset:auto 12px 28px;display:grid;justify-items:center;pointer-events:none}.v-place .hint{background:var(--bg);padding:8px 14px;border-radius:var(--r);font-size:14px}
-.v-place .side{background:var(--bg);border-left:1px solid var(--line);overflow-y:auto}.v-place .panelbody{padding:18px 18px 32px;display:grid;gap:14px}.v-place .panelbody h2{font-size:17px}.v-place .panelbody h2:not(:first-child){margin-top:12px}
-.v-place .mute{color:var(--mute);font-size:14px}.v-place .row{display:flex;flex-wrap:wrap;gap:8px}
-.v-place .found{display:grid;gap:6px}.v-place .found .btn{justify-content:flex-start;text-align:left;height:auto;min-height:44px;padding:8px 12px;white-space:normal}.v-place .found .btn[aria-pressed=true]{background:var(--pinkbg);font-weight:600}
-.v-place .rng label{display:grid;grid-template-columns:1fr auto;font-size:14px;font-weight:500}.v-place .rng output{font-variant-numeric:tabular-nums}.v-place .rng input{grid-column:1/3;height:44px;width:100%}
-.v-place .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.v-place .chips button{min-height:44px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}.v-place .chips [aria-pressed=true]{background:var(--pinkbg);font-weight:600}
-.v-place .blds{list-style:none;margin:0;padding:0;display:grid;gap:10px}.v-place .blds li{display:flex;gap:8px;align-items:flex-end}.v-place .blds .field{flex:1}
-.v-place .field.check{flex-direction:row;justify-content:flex-start;gap:10px}.v-place .field.check .ctl{order:-1}
 /* 자리 잡기에서는 3D가 지도 한쪽에 작게 뜬다 */
-.v-place .stagebox.mini{inset:auto auto 28px 12px;width:min(46%,380px);height:min(36%,270px);z-index:5;border:3px solid var(--bg);border-radius:var(--r)}.v-place .stagebox.mini canvas{cursor:pointer}.v-place .stagebox.mini::before{display:none}
-.v-place .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.v-place .bedit{display:grid;gap:10px;padding:12px;background:var(--panel);border-radius:var(--r)}.v-place .credit{font-size:13px}
-@media(max-width:900px){.v-place{display:block;height:auto}.v-place .scene{height:58vh;height:58dvh;min-height:320px;position:sticky;top:var(--top);z-index:3}.v-place .side{border-left:0}.v-place .cams{top:8px;left:8px;right:8px;gap:6px}.v-place .cams .btn{padding:0 10px;font-size:15px}.v-place .side :is(button,input,select){scroll-margin:calc(var(--top) + max(58dvh,320px) + 12px) 0 24px}}
-@media(max-width:900px) and (max-height:560px){.v-place .scene{position:relative;top:0;height:calc(100dvh - var(--top) - var(--bot) - 48px);min-height:220px}}
+.v-place .stagebox.mini{inset:auto auto 84px 12px;width:min(40%,340px);height:min(32%,240px);z-index:5;border-radius:20px;box-shadow:0 0 0 3px var(--bg),var(--lift)}.v-place .stagebox.mini canvas{cursor:pointer}.v-place .stagebox.mini::before{display:none}
+.v-place .ui{z-index:7}.v-place .cams .seg{background:none;padding:0}.v-place .cams .seg button{min-height:44px}
+.v-place .ask{width:min(100%,520px);display:grid;gap:12px;margin-top:clamp(0px,8cqh,64px);padding:20px;border-radius:24px;animation:rise .45s var(--ease)}.v-place .cams:not([hidden])~.ask{margin-top:0}.v-place .askh{display:flex;align-items:center;justify-content:space-between;min-height:32px}.v-place .askh h2{font-size:24px}.v-place .askq{display:flex;gap:8px}.v-place .askq input{border-radius:980px;padding-inline:18px}.v-place .found{max-height:38dvh;overflow-y:auto}
+.v-place .dock.put{gap:8px;padding:10px 12px 10px 22px}.v-place .dock p{flex:1}.v-place .dock p b{display:block;font-weight:600}.v-place .dock p small{display:block;color:var(--mute);font-size:14px}.v-place .next{display:flex;gap:4px;align-items:center}.v-place .dock .menu{top:auto;bottom:calc(100% + 14px)}
+.v-place .fix{margin-top:-4px}.v-place .fix .btn{background:var(--fill2)}
+@media(min-width:761px){.v-place.open .stagebox:not(.mini){right:0;left:-360px}.v-place.open .stagebox:not(.mini)::before{left:368px}}
+@media(max-width:760px) and (min-height:521px){.v-place.open .stagebox:not(.mini){transform:translateY(calc(min(56%,460px)/-2))}}
+@media(max-width:760px){.v-place .stagebox.mini{inset:auto auto 104px 10px;height:min(26%,190px)}.v-place .dock.put{width:100%;padding:10px 10px 10px 18px}.v-place .dock:not(.put) .btn{padding:0 11px;font-size:15px}.v-place .dock:not(.put) .split{display:none}.v-place .dock select{max-width:104px;padding-left:10px}.v-place .dock:has(select){flex-wrap:wrap;justify-content:center}}
+/* 지도를 못 여는 곳 */
+.v-place.off{height:auto;max-width:640px;padding:clamp(48px,12vh,120px) 24px 64px;display:grid;justify-items:start;gap:20px;overflow:visible;background:none}.v-place.off .lead{color:var(--mute);font-size:19px}.v-place.off .more{width:100%;margin-top:16px}.v-place.off ol{margin:0 0 10px;padding-left:20px}

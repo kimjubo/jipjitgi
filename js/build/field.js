@@ -9,7 +9,7 @@ export function openField({ man, name, svg, items, ext, warn, setStep, onMark, o
   let i = progress(man, e0).started ? first : 0, lock = null;
   return new Promise(res => {
     const bar = h('i'), where = h('span.wh'), page = h('div.pg', { tabIndex: -1 }), foot = h('footer');
-    const d = h('dialog.v-build.b-field', { 'aria-label': `${name} 현장 모드` }, h('header', h('b', name), where, btn('', () => d.close(), { icon: 'x', kind: 'ghost', title: '현장 모드 닫기' })), h('div.pbar', bar), page, foot);
+    const d = h('dialog.v-build.b-field', { 'aria-label': `${name} 현장 모드` }, h('header', h('b', name), where, btn('', () => d.close(), { icon: 'x', kind: 'ghost', title: '닫기' })), h('div.pbar', bar), page, foot);
     const move = n => { page.querySelector('.memo')?.blur(); i = Math.max(0, Math.min(pages.length - 1, i + n)); draw(); page.scrollTop = 0; page.focus(); };
     function draw() {
       const p = pages[i], e = ext(), n = pages.filter(x => x.kind === p.kind), at = n.indexOf(p) + 1;

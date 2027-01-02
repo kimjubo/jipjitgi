@@ -6,7 +6,7 @@ export const today = () => fmt.iso(new Date());
 /** 필로티 아래에 주차가 들어가나 */
 const under = c => c.F?.piloti > .5;
 const owner = { k: 'owner', label: '건축주 이름', init: c => c.p.meta.owner || '' };
-const place = { k: 'place', label: '대지 위치(지번)', init: c => c.p.meta.address || '', hint: '땅·법규 화면의 주소를 가져와' };
+const place = { k: 'place', label: '대지 위치(지번)', init: c => c.p.meta.address || '', hint: '땅 화면의 주소를 가져와' };
 const NOID = '건축주의 주민등록번호·전화번호·사는 곳은 저장하지 않아. 출력한 뒤 직접 적거나 세움터에서 바로 입력해.';
 const signNames = v => val(v.owner, '건축주 이름');
 /** 서류 목록에서 이 단계에 낼 것만 [준비됨, 이름] 으로 */

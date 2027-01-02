@@ -1,12 +1,14 @@
-// 설계도면 화면: 도면목록 + 종이 한 장(확대·끌기·재기·메모) + 내보내기
-import { h, btn, icon, modal, confirmBox, toast, note, fmt, segmented } from '../core/ui.js';
+// 도면 화면: 첫 화면은 중요한 몇 장과 묶음 목록, 누르면 종이 한 장(확대·끌기·재기·메모)
+import { h, btn, icon, modal, toast, note, fmt, segmented, pageHead, menu, field, more } from '../core/ui.js';
 import { saveFile, copy } from '../core/files.js';
 import { parseSheet, sheetSVG, exportPDF, planDXF, checkDXF, primsSVG, safeName, makeIFC, makeBook } from '../drawings/export.js';
 import { fallbackSheets } from '../drawings/dxf.js';
 import { legendBody } from '../drawings/legend.js';
+import { easyName, keySheets } from '../drawings/names.js';
 
 const GROUPS = { A: '건축', C: '대지', S: '구조', D: '상세', M: '기계설비', P: '위생설비', E: '전기', F: '소방', G: '가스', L: '조경' };
 const groupOf = s => GROUPS[String(s.no)[0]] || '기타', MM = 96 / 25.4, PIN0 = { pins: [] };
+const SHELF = { A: '건축', C: '건축', L: '건축', D: '상세', S: '구조', M: '설비', P: '설비', G: '설비', F: '설비', E: '전기' }, SAY = { 건축: '평면·겉모습·자른 모습·목록', 상세: '이음새를 크게 그린 그림', 구조: '기초와 뼈대', 설비: '물·난방·환기', 전기: '전등·콘센트·분전반' }, shelfOf = s => SHELF[String(s.no)[0]] || '기타';
 let lastId = null; // 화면을 떠났다 와도 보던 도면 유지
 const ratio = s => { const m = /1\s*[:/]\s*([\d,]+)/.exec(s?.scale || ''); return m ? Number(m[1].replace(/,/g, '')) : 0; };
 const len = mm => mm >= 1000 ? `${fmt.n(mm / 1000, 2)}m` : `${fmt.n(mm)}mm`;
@@ -23,40 +25,51 @@ export function mount(root, ctx) {
   const pins = () => store.ext('drawings', PIN0).pins, pinsOf = id => pins().filter(p => p.sheet === id).map((p, i) => ({ ...p, n: i + 1 }));
 
   /* ---------- 뼈대 ---------- */
-  const list = h('nav.list', { 'aria-label': '도면목록' }), pick = h('select.pick', { 'aria-label': '도면 고르기', onchange: () => open(pick.value) });
+  const list = h('nav.list', { 'aria-label': '도면 목록' }), cards = h('div.cards'), urls = [], pick = h('select.pick', { 'aria-label': '도면 고르기', onchange: () => open(pick.value) });
   const ink = h('div.ink'), shadow = ink.attachShadow({ mode: 'open' }), over = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), pinBox = h('div.pins');
   over.classList.add('over'); over.setAttribute('aria-hidden', 'true');
   const paper = h('div.paper', ink, over, pinBox), bar = h('div.sbar', h('i'), h('span')), tip = h('div.tip', { role: 'status', hidden: true });
   const stage = h('div.stage', { tabIndex: 0, role: 'group', 'aria-label': '도면. 화살표로 이동, 더하기·빼기로 확대, 0으로 맞춤, PageUp·PageDown으로 앞뒤 도면' }, paper, bar, tip);
   const title = h('div.ttl'), zoomB = h('button.btn.zoom', { type: 'button', title: '한 장이 다 보이게 맞춤', onclick: () => fit() });
-  const tools = {}; const tool = (id, label, ic) => tools[id] = Object.assign(btn(label, () => setMode(mode === id ? 'pan' : id), { icon: ic }), { title: id === 'measure' ? '두 점 사이 거리 재기' : label });
-  const memoB = btn('메모 목록', openMemos, { icon: 'chat' }), msg = h('div.msgs');
-  root.append(h('header.dhead', h('h1', '설계도면'), h('p', '신축 집의 허가·신고용 설계는 원칙적으로 건축사 몫(건축법 제23조, 표준설계도서 등은 예외). 이 묶음은 건축사에게 넘기는 검토용 초안. ', h('button.link', { type: 'button', onclick: lawInfo }, '왜?')),
-      h('div.actions', btn('읽는 법', () => modal({ title: '도면 읽는 법', wide: true, body: legendBody() }), { icon: 'book' }), btn('내보내기', openExport, { icon: 'down', kind: 'primary' }))), msg,
-    h('div.work', list, h('div.desk', h('div.tbar', h('div.nav', btn('', () => step(-1), { icon: 'left', title: '이전 도면' }), pick, title, btn('', () => step(1), { icon: 'right', title: '다음 도면' })),
-      h('div.tools', h('div.zooms', btn('', () => zoomBy(1 / 1.4), { title: '축소' }), zoomB, btn('', () => zoomBy(1.4), { icon: 'plus', title: '확대' })), tool('measure', '재기', 'ruler'), tool('pin', '메모 꽂기', 'edit'), memoB)), stage)));
-  root.querySelector('.zooms .btn').append(h('span.minus', '−'));
+  const tools = {}; const tool = (id, label, ic, say) => tools[id] = Object.assign(btn(label, () => setMode(mode === id ? 'pan' : id), { icon: ic }), { title: say });
+  const msg = h('div.msgs'), act = () => [btn('읽는 법', () => modal({ title: '도면 읽는 법', wide: true, body: legendBody() }), { icon: 'book' }), btn('메모 목록', openMemos, { icon: 'chat' })];
+  const home = h('div.home', pageHead('도면', ['건축사에게 넘길 검토용 초안이야. 허가용 설계는 건축사가 해야 해. ', h('button.link', { type: 'button', onclick: lawInfo }, '왜?')], btn('내보내기', openExport, { icon: 'down', kind: 'primary' }), menu(act())), msg, cards, list);
+  const desk = h('div.desk', { hidden: true }, h('div.tbar', btn('도면', back, { icon: 'back', kind: 'ghost', title: '도면 목록으로' }), h('div.pickbox', title, icon('chev', 14), pick), h('div.trest', btn('', () => step(-1), { icon: 'left', title: '이전 도면' }), btn('', () => step(1), { icon: 'right', title: '다음 도면' }), menu([...act(), btn('내보내기', openExport, { icon: 'down' })]))),
+    stage, h('div.tools', h('div.zooms', btn('', () => zoomBy(1 / 1.4), { title: '작게' }), zoomB, btn('', () => zoomBy(1.4), { icon: 'plus', title: '크게' })), tool('measure', '재기', 'ruler', '두 점 사이 거리 재기'), tool('pin', '메모', 'edit', '도면에 메모 꽂기')));
+  root.append(h('div.loading', '도면 그리는 중'), home, desk); home.hidden = true; root.querySelector('.zooms .btn').append(h('span.minus', '−'));
+
+  /* ---------- 첫 화면 ↔ 한 장 보기. 브라우저 뒤로 가기도 목록으로 온다 ---------- */
+  const deep = () => { try { return !!history.state?.sheet; } catch { return false; } };
+  function show(one) { home.hidden = one; desk.hidden = !one; root.classList.toggle('one', one); if (!one) { setMode('pan'); lastId = null; drawList(); } else window.scrollTo(0, 0); }
+  function look(id) { if (desk.hidden) { at = window.scrollY; try { if (!deep()) history.pushState({ sheet: 1 }, ''); } catch { /* 막힌 곳 */ } } show(true); open(id); stage.focus({ preventScroll: true }); }
+  let at = 0; function toHome() { const id = cur?.id; show(false); window.scrollTo(0, at); home.querySelector(`[data-id="${CSS.escape(id || '')}"]`)?.focus({ preventScroll: true }); }
+  function back() { if (deep()) history.back(); else toHome(); }
+  const onpop = () => { if (location.hash === '#drawings' && !deep() && !desk.hidden) toHome(); }; addEventListener('popstate', onpop);
 
   function lawInfo() { modal({ title: '왜 건축사가 필요해?', body: h('div', h('p', '건축허가나 건축신고 대상 건물의 설계는 건축사가 아니면 할 수 없다고 정해져 있어. 신축은 작아도 여기 들어가. 국토교통부의 표준설계도서나 특수 공법 설계도서를 쓰는 경우 등은 예외.'), h('p', '구조계산, 전기·가스·소방·정화조도 각 자격자 확인이 필요해. 이 도면을 들고 가면 설명 시간과 수정 횟수가 줄어.'), h('p.src', '근거: 건축법 제23조제1항·제4항(국가법령정보센터 원문 확인, 2026.12.30). 조문은 바뀔 수 있으니 신고 전 현행 조문 확인.')) }); }
 
   /* ---------- 시트 불러오기 ---------- */
   async function reload(first) {
-    const my = ++run, r = await loadSheets(store.project, store.derived); if (!alive || my !== run) return;
-    sheets = r.sheets; msg.replaceChildren(...[r.missing && note('warn', '전체 도면 묶음을 못 불러왔어. 간이 평면도만 보여줘.'), r.errors.length && note('warn', `${r.errors.map(e => e.name).join(', ')} 도면을 못 그렸어. 나머지는 정상.`)].filter(Boolean));
-    if (!sheets.length) { list.replaceChildren(); stage.hidden = true; msg.append(note('info', '그릴 방이 없어. 평면 설계에서 방부터 놓아.', h('div', btn('평면 설계로', () => ctx.go('plan'))))); return; }
-    stage.hidden = false; drawList(); const keep = sheets.find(s => s.id === (cur?.id || lastId)); open((keep || sheets.find(s => /평면/.test(s.title)) || sheets[0]).id, !first && keep);
+    if (first) await new Promise(r => setTimeout(r, 30)); const my = ++run, r = await loadSheets(store.project, store.derived); if (!alive || my !== run) return;
+    sheets = r.sheets; root.querySelector(':scope>.loading')?.remove(); home.querySelector('.pagehead .primary').disabled = !sheets.length; msg.replaceChildren(...[r.missing && note('warn', '전체 도면 묶음을 못 불러왔어. 간이 평면도만 보여줘.'), r.errors.length && note('warn', `${r.errors.map(e => e.name).join(', ')} 도면을 못 그렸어. 나머지는 정상.`)].filter(Boolean));
+    if (!sheets.length) { list.replaceChildren(); cards.replaceChildren(); show(false); msg.append(note('info', h('p', '그릴 방이 없어. 평면에서 방부터 놓아.'), btn('평면 그리러 가기', () => ctx.go('plan')))); return; }
+    const keep = sheets.find(s => s.id === (desk.hidden ? lastId : cur?.id)); cards.stale = true; if (keep) { show(true); open(keep.id, !first); } else show(false);
   }
+  const todo = id => { const n = pinsOf(id).filter(p => !p.done).length; return n ? h('em', { title: `안 풀린 메모 ${n}개` }, `메모 ${n}`) : null; };
+  /** 미리보기: 표제란은 빼고 그림 자리만. 그림 파일로 넣어 화면이 가볍다 */
+  function thumb(s) { const svg = s.svg.replace(/viewBox="[^"]*"/, 'viewBox="13 10 322 276"').replace('<svg ', '<svg width="672" height="558" '), u = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), im = h('img', { alt: '', loading: 'lazy', decoding: 'async', onerror: () => { im.onerror = null; if (!im.src.startsWith('data:')) im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); } }); urls.push(u); im.src = u; return im; }
   function drawList() {
-    const gs = new Map(); sheets.forEach(s => { const g = groupOf(s); (gs.get(g) || gs.set(g, []).get(g)).push(s); });
-    list.replaceChildren(...[...gs].map(([g, ss]) => h('div', h('h2', g), ss.map(s => { const n = pinsOf(s.id).filter(p => !p.done).length; return h('button', { type: 'button', dataset: { id: s.id }, 'aria-current': s.id === cur?.id ? 'true' : null, onclick: () => open(s.id) }, h('b', s.no), h('span', s.title), n ? h('em', { title: `안 풀린 메모 ${n}개` }, n) : null); }))));
-    pick.replaceChildren(...[...gs].map(([g, ss]) => h('optgroup', { label: g }, ss.map(s => h('option', { value: s.id, selected: s.id === cur?.id }, `${s.no} ${s.title}`)))));
+    const gs = new Map(); sheets.forEach(s => { const g = shelfOf(s); (gs.get(g) || gs.set(g, []).get(g)).push(s); }); const was = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.g));
+    if (cards.stale || !cards.firstChild) { cards.stale = false; urls.splice(0).forEach(u => URL.revokeObjectURL(u)); cards.replaceChildren(...keySheets(sheets).map(s => h('button.card', { type: 'button', onclick: () => look(s.id) }, h('span.pic', thumb(s)), h('b', easyName(s.title)), h('span.memo-n', { dataset: { m: s.id } })))); }
+    cards.querySelectorAll('.memo-n').forEach(e => e.replaceChildren(todo(e.dataset.m) || ''));
+    list.replaceChildren(h('h2', '모든 도면'), ...[...gs].map(([g, ss]) => h('details.more', { open: was.has(g), dataset: { g } }, h('summary', h('span.g-t', g, h('small', SAY[g])), h('span.g-n', `${ss.length}장`), icon('chev', 16)), h('div.more-b', ss.map(s => h('button', { type: 'button', dataset: { id: s.id }, onclick: () => look(s.id) }, h('span', easyName(s.title)), todo(s.id), h('small', s.no)))))));
+    pick.replaceChildren(...[...gs].map(([g, ss]) => h('optgroup', { label: g }, ss.map(s => h('option', { value: s.id, selected: s.id === cur?.id }, `${easyName(s.title)} (${s.no})`)))));
   }
   function open(id, keepView) {
     const s = sheets.find(x => x.id === id); if (!s) return; cur = s; lastId = id; measure = []; hover = null; scaleN = ratio(s); snaps = null;
     let el; try { el = parseSheet(s); } catch (e) { console.error(e); el = h('p', { style: { padding: '40px', color: '#111' } }, '이 도면 파일이 깨졌어. 다른 도면을 골라.'); }
     shadow.replaceChildren(h('style', ':host{display:block}svg{display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none}'), el);
-    over.setAttribute('viewBox', `0 0 ${s.w} ${s.h}`); title.replaceChildren(h('b', `${s.no} ${s.title}`), h('span', `${s.scale ? '축척 ' + s.scale.replace(/ /g, '') : '축척 없음'}, ${s.w}×${s.h}mm`));
-    list.querySelectorAll('button').forEach(b => { const on = b.dataset.id === id; on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); if (on && list.scrollHeight > list.clientHeight) list.scrollTop = Math.max(0, b.offsetTop - list.clientHeight / 2); });
+    over.setAttribute('viewBox', `0 0 ${s.w} ${s.h}`); title.replaceChildren(h('b', easyName(s.title)), h('span', `${s.no} ${s.title}${ratio(s) ? `, 축척 ${s.scale.replace(/ /g, '')}` : ''}`));
     pick.value = id; drawPins(); keepView ? apply() : fit(); hint();
   }
   const step = n => { const i = sheets.indexOf(cur) + n; if (i < 0 || i >= sheets.length) toast(n < 0 ? '첫 도면이야' : '마지막 도면이야'); else open(sheets[i].id); };
@@ -69,7 +82,7 @@ export function mount(root, ctx) {
     zoomB.textContent = Math.round(v.s / MM * 100) + '%'; stage.classList.toggle('zoomed', v.s > fitS * 1.02); drawBar(); drawMeasure();
   }
   let raf = 0; const soon = () => { raf ||= requestAnimationFrame(() => { raf = 0; apply(); }); };
-  function fit() { if (!cur) return; const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return; fitS = Math.max(.1, Math.min((W - 16) / cur.w, (H - 16) / cur.h)); v = { s: fitS, x: (W - cur.w * fitS) / 2, y: (H - cur.h * fitS) / 2 }; touched = false; apply(); }
+  function fit() { if (!cur) return; const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return; fitS = Math.max(.1, Math.min((W - 24) / cur.w, (H - 92) / cur.h)); v = { s: fitS, x: (W - cur.w * fitS) / 2, y: Math.max(12, (H - 80 - cur.h * fitS) / 2) }; touched = false; apply(); }
   function zoomAt(px, py, k) { const s = Math.min(Math.max(v.s * k, fitS * .7), Math.max(40, fitS * 4)), r = s / v.s; v = { s, x: px - (px - v.x) * r, y: py - (py - v.y) * r }; touched = true; soon(); }
   const zoomBy = k => zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, k);
   function drawBar() { bar.hidden = !scaleN; if (!scaleN) return; const px = v.s / scaleN * 1000, n = [.1, .2, .5, 1, 2, 5, 10, 20, 50].find(m => m * px > 50) || 100; bar.firstChild.style.width = n * px + 'px'; bar.lastChild.textContent = n < 1 ? n * 100 + 'cm' : n + 'm'; }
@@ -109,7 +122,6 @@ export function mount(root, ctx) {
   /* ---------- 메모 ---------- */
   function drawPins() {
     if (!cur) return; pinBox.replaceChildren(...pinsOf(cur.id).map(p => h('button.pin' + (p.done ? '.done' : ''), { type: 'button', style: { left: p.x / cur.w * 100 + '%', top: p.y / cur.h * 100 + '%' }, title: p.text, 'aria-label': `메모 ${p.n}: ${p.text}`, onclick: () => editPin(p) }, p.n)));
-    const n = pins().filter(p => !p.done).length; memoB.lastChild.textContent = n ? `메모 ${n}` : '메모 목록';
   }
   async function editPin(p) {
     const ta = h('textarea', { id: 'pinText', value: p.text || '', maxLength: 1000, placeholder: '예: 이 벽을 30cm 옮겨도 구조에 문제없나?' });
@@ -121,7 +133,7 @@ export function mount(root, ctx) {
   async function openMemos() {
     const rows = sheets.flatMap(s => pinsOf(s.id).map(p => ({ s, p }))), lost = pins().filter(p => !sheets.some(s => s.id === p.sheet));
     const row = (p, no, act) => h('button.memo' + (p.done ? '.done' : ''), { type: 'button', onclick: act }, h('b', no), h('span', p.text), h('small', p.done ? '해결' : p.at));
-    let dlg; const body = h('div', rows.length || lost.length ? null : h('p', '아직 없어. "메모 꽂기"를 누르고 도면에서 궁금한 자리를 눌러. PDF에 번호와 함께 실려.'), rows.map(({ s, p }) => row(p, `${s.no} ${p.n}번`, () => { dlg('go'); setMode('pan'); if (cur.id !== s.id) open(s.id); v.s = Math.max(v.s, fitS * 2); v.x = stage.clientWidth / 2 - p.x * v.s; v.y = stage.clientHeight / 2 - p.y * v.s; touched = true; apply(); })),
+    let dlg; const body = h('div', rows.length || lost.length ? null : h('p', '아직 없어. 도면을 열어 "메모"를 누르고 도면에서 궁금한 자리를 눌러. PDF에 번호와 함께 실려.'), rows.map(({ s, p }) => row(p, `${s.no} ${p.n}번`, () => { dlg('go'); setMode('pan'); if (desk.hidden || cur.id !== s.id) look(s.id); v.s = Math.max(v.s, fitS * 2); v.x = stage.clientWidth / 2 - p.x * v.s; v.y = stage.clientHeight / 2 - p.y * v.s; touched = true; apply(); })),
       lost.length ? h('div', h('h3', '도면이 사라진 메모'), lost.map(p => row(p, '-', () => { dlg('go'); editPin({ ...p, n: '' }); }))) : null);
     dlg = () => body.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
     if (await modal({ title: '검토 메모', body, actions: rows.length ? [{ label: '전체 복사', value: 'copy' }, { label: '닫기', value: null }] : undefined }) === 'copy') copy(memoText());
@@ -129,15 +141,15 @@ export function mount(root, ctx) {
 
   /* ---------- 내보내기 ---------- */
   function openExport() {
-    if (!cur) return toast('내보낼 도면이 없어'); const base = safeName(store.project.meta.name);
+    if (!sheets.length) return toast('내보낼 도면이 없어'); const one = !desk.hidden && cur, base = safeName(store.project.meta.name);
     let range = 'all', dpi = 200, memo = pins().length > 0, dxFloor = '';
     const out = h('div.prog', { role: 'status' }), go = btn('PDF 만들기', makePDF, { icon: 'down', kind: 'primary' }), opt = h('div.opts'), dx = h('div.dx');
-    const drawOpt = () => { const n = { all: sheets, grp: sheets.filter(s => groupOf(s) === groupOf(cur)), one: [cur] }; opt.replaceChildren(segmented([['all', `전체 ${n.all.length}장`], ['grp', `${groupOf(cur)} ${n.grp.length}장`], ['one', '이 도면']], range, x => { range = x; drawOpt(); }, '범위'), segmented([[200, '보통(200dpi)'], [250, '선명(250dpi)']], dpi, x => { dpi = x; drawOpt(); }, '선명도'), h('label.chk', h('input', { type: 'checkbox', checked: memo, onchange: e => memo = e.target.checked }), '메모 번호와 목록 넣기')); return n[range]; };
+    const drawOpt = () => { const n = { all: sheets, ...(one ? { grp: sheets.filter(s => groupOf(s) === groupOf(one)), one: [one] } : {}) }; opt.replaceChildren(...[one && segmented([['all', `전체 ${n.all.length}장`], ['grp', `${groupOf(one)} ${n.grp.length}장`], ['one', '이 도면']], range, x => { range = x; drawOpt(); }, '범위'), segmented([[200, '보통(200dpi)'], [250, '선명(250dpi)']], dpi, x => { dpi = x; drawOpt(); }, '선명도'), field('메모 번호와 목록 넣기', { type: 'checkbox', value: memo, onchange: x => { memo = x; } })].filter(Boolean)); return n[range]; };
     async function makePDF() {
       if (busy) return; const ss = drawOpt(), ctl = busy = new AbortController(), t0 = performance.now(), meter = h('progress', { max: 1, value: 0 }), lab = h('span'); go.disabled = true;
       out.replaceChildren(meter, lab, btn('취소', () => ctl.abort()));
       try { const r = await exportPDF(ss, { dpi, title: store.project.meta.name + ' 설계도면', pins: memo ? s => pinsOf(s.id) : null, signal: ctl.signal, onProgress: (i, n, name) => { meter.value = i / n; const left = i > 1 ? Math.ceil((performance.now() - t0) / i * (n - i) / 1000) : 0; lab.textContent = `${i}/${n} ${name}${left > 1 ? `, ${left}초쯤 남음` : ''}`; } });
-        const name = `${base}_${range === 'one' ? cur.no : range === 'grp' ? groupOf(cur) : '설계도면'}_A3.pdf`, save = () => saveFile(name, r.blob, 'application/pdf');
+        const name = `${base}_${range === 'one' ? one.no : range === 'grp' ? groupOf(one) : '설계도면'}_A3.pdf`, save = () => saveFile(name, r.blob, 'application/pdf');
         out.replaceChildren(h('span', `${fmt.n(r.blob.size / 1048576, 1)}MB 완성.${r.failed.length ? ` 빠진 도면: ${r.failed.join(', ')}` : ''}`), btn('PDF 저장', save, { icon: 'down' })); await save();
       } catch (e) { if (e.name !== 'AbortError') console.error(e); out.replaceChildren(h('span', e.name === 'AbortError' ? '취소했어. 저장된 파일 없음.' : `실패: ${e.message}`)); } finally { busy = null; go.disabled = false; }
     }
@@ -161,13 +173,12 @@ export function mount(root, ctx) {
       try { const r = await makeBook(store.project, store.derived); await saveFile(`${base}_공사비내역.xlsx`, r.blob, r.blob.type); book.replaceChildren(h('p', `합계 ${fmt.won(r.totals.total)}. 예산 화면 총액과 같은 값.`)); }
       catch (e) { console.error(e); book.replaceChildren(note('warn', `엑셀 파일을 못 만들었어. ${e.message}`)); } finally { bookB.disabled = false; }
     }, { icon: 'down' });
-    drawOpt(); drawDX(); drawIFC();
-    modal({ title: '내보내기', wide: true, body: h('div.export', h('section', h('h3', 'PDF 묶음'), h('p', '누구에게나 보낼 때, 인쇄할 때. A3 실제 크기라 배율 100%로 뽑아.'), opt, h('div.row', go), out),
-      h('section', h('h3', 'CAD 평면(DXF)'), h('p', '건축사가 CAD에서 평면을 바로 이어 그릴 때. 1단위=1mm, 레이어는 벽 WALL, 창·문 OPENING, 글자 TEXT, 치수 DIM, 중심선 CENTER. CAD가 단위를 물으면 mm를 골라. 계단 디딤판과 가구는 빠져 있어.'), dx, h('p.src', '검사는 파일을 다시 읽어 R12 문법과 집 모델을 대조한 것. 네 CAD 프로그램에서 실제로 열리는지는 한 번 열어 봐.')),
-      h('section', h('h3', '3D 모델(IFC)'), h('p', '건축사가 BIM 프로그램(3D로 설계하는 프로그램)에서 집 모양을 열어 볼 때. 벽·문·창·방이 이름과 치수를 가진 채로 들어가. 길이는 mm.'), ifc,
-        h('p.src', '형태 검토용이고 허가 도서가 아니야. 계단 디딤판, 뼈대, 엘리베이터 기계와 피트, 가구, 전기·설비는 빠져 있어. 파일 형식(IFC4) 검사는 했지만 BIM 프로그램마다 읽는 방식이 달라. 넘기기 전에 받을 사람에게 열리는지 물어봐.')),
-      h('section', h('h3', '공사비 내역서(엑셀)'), h('p', '업체와 단가를 맞출 때. 요약, 공종별 내역, 자재 주문표 세 장. 노란 칸의 단가를 고치면 합계가 따라 바뀌어.'), h('div.row', bookB), book),
-      h('section', h('h3', '지금 보는 도면(SVG)'), h('p', '인테리어·디자인 쪽에서 그림을 손볼 때. 확대해도 안 깨져.'), h('div.row', btn(`${cur.no} SVG 저장`, () => { try { saveFile(`${base}_${safeName(cur.no + '_' + cur.title)}.svg`, sheetSVG(cur), 'image/svg+xml'); } catch (e) { toast(e.message, 'bad'); } }, { icon: 'down' })))) }).then(() => busy?.abort());
+    drawOpt(); const fold = (name, say, first, ...kids) => { const d = more(name, h('p', say), kids); d.addEventListener('toggle', () => { if (d.open && !d.made) { d.made = true; first?.(); } }); return d; };
+    modal({ title: '내보내기', wide: true, body: h('div.export', h('section', h('h3', `PDF${one ? '' : ` ${sheets.length}장`}`), h('p', '누구에게나 보낼 때, 인쇄할 때. A3 실제 크기라 배율 100%로 뽑아.'), opt, h('div.row', go), out),
+      fold('캐드 평면(DXF)', '건축사가 CAD에서 평면을 바로 이어 그릴 때.', drawDX, dx, h('p.src', '1단위=1mm(CAD가 단위를 물으면 mm), 레이어는 벽 WALL, 창·문 OPENING, 글자 TEXT, 치수 DIM, 중심선 CENTER. 계단 디딤판과 가구는 빠져 있어. 검사는 파일을 다시 읽어 R12 문법과 집 모델을 대조한 것이라, 네 CAD에서 열리는지는 한 번 열어 봐.')),
+      fold('3D 모델(IFC)', '건축사가 BIM(3D로 설계하는 프로그램)에서 집 모양을 열어 볼 때. 벽·문·창·방이 이름과 치수를 가진 채로 들어가. 길이는 mm.', drawIFC, ifc, h('p.src', '형태 검토용이고 허가 도서가 아니야. 계단 디딤판, 뼈대, 엘리베이터 기계와 피트, 가구, 전기·설비는 빠져 있어. 파일 형식(IFC4) 검사는 했지만 프로그램마다 읽는 방식이 달라. 받을 사람에게 열리는지 물어봐.')),
+      fold('공사비 내역서(엑셀)', '업체와 단가를 맞출 때. 요약, 공종별 내역, 자재 주문표 세 장. 노란 칸의 단가를 고치면 합계가 따라 바뀌어.', null, h('div.row', bookB), book),
+      fold('그림 파일(SVG)', one ? '인테리어·디자인 쪽에서 그림을 손볼 때. 확대해도 안 깨져.' : '도면을 하나 연 다음 내보내기를 누르면 그 도면을 SVG로 저장할 수 있어.', null, one && h('div.row', btn(`${easyName(one.title)} SVG 저장`, () => { try { saveFile(`${base}_${safeName(one.no + '_' + one.title)}.svg`, sheetSVG(one), 'image/svg+xml'); } catch (e) { toast(e.message, 'bad'); } }, { icon: 'down' })))) }).then(() => busy?.abort());
   }
 
   /* ---------- 손가락·마우스·자판 ---------- */
@@ -188,10 +199,10 @@ export function mount(root, ctx) {
   stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(), d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY; zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-200, Math.min(200, d)) * (e.ctrlKey ? .01 : .002))); }, { passive: false });
   stage.addEventListener('dblclick', e => { if (mode === 'pan' && !e.target.closest('.pin')) { const r = stage.getBoundingClientRect(); v.s > fitS * 1.5 ? fit() : zoomAt(e.clientX - r.left, e.clientY - r.top, 2.5); } });
   stage.addEventListener('keydown', e => { if (e.target !== stage || e.ctrlKey || e.metaKey) return; const k = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
-    if (k) { v.x += k[0]; v.y += k[1]; touched = true; apply(); } else if (e.key === '+' || e.key === '=') zoomBy(1.4); else if (e.key === '-') zoomBy(1 / 1.4); else if (e.key === '0') fit(); else if (e.key === 'PageDown') step(1); else if (e.key === 'PageUp') step(-1); else if (e.key === 'Escape') setMode('pan'); else return; e.preventDefault(); });
+    if (k) { v.x += k[0]; v.y += k[1]; touched = true; apply(); } else if (e.key === '+' || e.key === '=') zoomBy(1.4); else if (e.key === '-') zoomBy(1 / 1.4); else if (e.key === '0') fit(); else if (e.key === 'PageDown') step(1); else if (e.key === 'PageUp') step(-1); else if (e.key === 'Escape') mode === 'pan' ? back() : setMode('pan'); else return; e.preventDefault(); });
 
   const ro = new ResizeObserver(() => { if (cur) touched ? apply() : fit(); }); ro.observe(stage);
-  const off = store.subscribe((_, why) => { if (why === 'ext:drawings') { drawPins(); drawList(); return; } if (String(why).startsWith('ext:')) return; clearTimeout(timer); timer = setTimeout(() => reload(), 250); });
+  const off = store.subscribe((_, why) => { if (why === 'ext:drawings') { drawPins(); drawList(); pick.value = cur?.id || ''; return; } if (String(why).startsWith('ext:')) return; clearTimeout(timer); timer = setTimeout(() => reload(), 250); });
   setMode('pan'); reload(true);
-  return () => { alive = false; off(); ro.disconnect(); clearTimeout(timer); cancelAnimationFrame(raf); busy?.abort(); };
+  return () => { alive = false; removeEventListener('popstate', onpop); urls.forEach(u => URL.revokeObjectURL(u)); off(); ro.disconnect(); clearTimeout(timer); cancelAnimationFrame(raf); busy?.abort(); };
 }

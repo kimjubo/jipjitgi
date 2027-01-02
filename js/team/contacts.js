@@ -1,6 +1,6 @@
 // 연락처: 업체, 관공서, 이웃
 import { uid } from '../core/model.js';
-import { h, btn, field, modal, confirmBox, toast } from '../core/ui.js';
+import { h, btn, icon, field, modal, confirmBox, toast, group, menu } from '../core/ui.js';
 import { saveFile, csv, copy } from '../core/files.js';
 import { looksPrivate } from '../docs/render.js';
 import { EXPERTS } from '../data/team.js';
@@ -20,7 +20,9 @@ export function contactsTab(s) {
       s.save(t => { const i = t.contacts.findIndex(x => x.id === n.id); if (i < 0) t.contacts.push(n); else t.contacts[i] = n; }); toast('저장했어'); return; }
   }
   const pull = () => { s.save(t => fromQ.forEach(q => { if (!t.contacts.some(c => c.phone === q.phone)) t.contacts.push({ id: uid('c'), role: tradeOf(q.trade).name, name: q.vendor, phone: q.phone, memo: '견적에서 가져옴' }); })); toast('가져왔어'); };
-  return [h('section', h('div.row', btn('연락처 넣기', () => edit(), { icon: 'plus', kind: 'primary' }), fromQ.length > 0 && btn(`견적 업체 ${fromQ.length}곳 가져오기`, pull), list.length > 0 && btn('CSV 저장', () => saveFile('현장연락처.csv', csv([['하는 일', '이름·상호', '전화', '메모'], ...list.map(c => [c.role, c.name, c.phone, c.memo])]), 'text/csv'), { icon: 'down' }), list.length > 0 && btn('복사', () => copy(list.map(c => `${c.role} ${c.name} ${c.phone}`).join('\n')), { icon: 'copy' })),
-    list.length ? h('ul.t-contacts', [...list].sort((a, b) => a.role.localeCompare(b.role, 'ko')).map(c => h('li', h('div', h('b', c.name), h('small', c.role), c.memo && h('p', c.memo)), c.phone ? h('a.btn', { href: tel(c.phone) }, c.phone) : h('span.t-cap', '전화 없음'), btn('', () => edit(c), { icon: 'edit', kind: 'ghost', title: c.name + ' 고치기' })))) : h('p.t-empty', '비었어. 견적에 전화번호를 적으면 여기로 가져올 수 있어. 현장에서 급할 때 바로 눌러.')),
-  h('section', h('h2', '급할 때'), h('ul.t-public', PUBLIC.map(([n, l]) => h('li', h('a', { href: tel(n) }, n), h('span', l)))), h('p.t-cap', '대표번호는 바뀔 수 있어. 우리 시·군 건축과 번호는 직접 저장해 둬.'))];
+  const take = fromQ.length > 0 && btn(`견적 업체 ${fromQ.length}곳 가져오기`, pull), file = [take, btn('복사', () => copy(list.map(c => `${c.role} ${c.name} ${c.phone}`).join('\n')), { icon: 'copy' }), btn('CSV 저장', () => saveFile('현장연락처.csv', csv([['하는 일', '이름·상호', '전화', '메모'], ...list.map(c => [c.role, c.name, c.phone, c.memo])]), 'text/csv'), { icon: 'down' })];
+  const line = c => h('div.r', h('button.t-who', { type: 'button', 'aria-label': c.name + ' 고치기', onclick: () => edit(c) }, h('b', c.name), h('small', [c.role, c.memo].filter(Boolean).join(' · '))), c.phone ? h('a.btn', { href: tel(c.phone), 'aria-label': `${c.name}에게 전화` }, c.phone) : h('span.t-cap', '전화 없음'));
+  return [h('section', h('div.row', btn('연락처 넣기', () => edit(), { icon: 'plus', kind: 'primary' }), list.length > 0 ? menu(file) : take),
+    list.length ? group(null, [...list].sort((a, b) => a.role.localeCompare(b.role, 'ko')).map(line), '이름을 누르면 고칠 수 있어.') : h('p.t-lead', '아직 비었어. 견적에 전화번호를 적으면 여기로 가져올 수 있어.')),
+  group('급할 때', PUBLIC.map(([n, l]) => h('a.r', { href: tel(n) }, h('span.r-t', h('b', l)), h('span.r-v.t-tel', n), icon('chev', 16))), '대표번호는 바뀔 수 있어. 우리 시·군 건축과 번호는 직접 저장해 둬.')];
 }

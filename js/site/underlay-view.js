@@ -1,5 +1,5 @@
 // 지적도·위성사진 깔기: 올리기 → 두 점으로 축척 맞추기 → 옮기기 → 모서리 따라 그리기. 자리 계산은 underlay.js
-import { h, btn, field, note, modal, confirmBox, toast, segmented, fmt } from '../core/ui.js';
+import { h, btn, field, note, modal, confirmBox, toast, segmented, menu, fmt } from '../core/ui.js';
 import { bboxOf, polyArea } from '../core/model.js';
 import { selfCrossing } from '../engine/sitegeo.js';
 import * as photos from '../core/photos.js';
@@ -54,8 +54,8 @@ export function createUnderlay({ store, canvas }) {
   function render(force) {
     const o = get(), m = canvas.mode, key = [o.id, o.scaled, o.show, o.rot, gone, m, m === 'trace' && canvas.points.length].join(); if (!force && key === drawn) return; drawn = key;
     const act = el.contains(document.activeElement) ? document.activeElement.dataset.k : null, b = (k, label, on, more) => { const x = btn(label, on, more); x.dataset.k = k; return x; }, up = more => b('up', '지적도·위성사진 깔기', () => file.click(), { icon: 'folder', ...more });
-    let kids;
-    if (!o.id) kids = [h('div.row', up(), h('span.mute', '가진 캡처 그림을 밑에 깔고 땅을 따라 그려.'))];
+    let kids; el.hidden = !o.id; // 까는 단추는 화면 아래 줄과 더 보기에 있다
+    if (!o.id) kids = [];
     else if (gone) kids = [note('warn', '깔아 둔 그림이 이 기기에는 없어. 같은 그림을 다시 올리면 맞춘 자리 그대로 나와.'), h('div.row', up({ kind: 'primary' }), b('del', '그림 빼기', wipe, { icon: 'trash' }))];
     else if (m === 'trace') { const n = canvas.points.length; kids = [h('p', { role: 'status' }, n ? `점 ${n}개. ${n < 3 ? '모서리를 차례로 눌러.' : '첫 점을 다시 누르거나 다 그렸어를 눌러.'}` : '땅 모서리를 한 바퀴 차례로 눌러. 끌면 그림이 움직이고, + 버튼으로 크게 봐.'),
       h('div.row', b('ok', '다 그렸어', finish, { kind: 'primary', icon: 'check', disabled: n < 3 }), b('back', '점 하나 지우기', () => canvas.undoPoint(), { icon: 'undo', disabled: !n }), b('no', '그만두기', () => mode(null)))]; }
@@ -63,9 +63,9 @@ export function createUnderlay({ store, canvas }) {
       kids = [h('p', { role: 'status' }, '그림을 끌어서 검은 땅 선에 맞춰. 화살표 키는 10cm씩.'), h('div.row.end', rot, b('ok', '다 맞췄어', () => mode(null), { kind: 'primary', icon: 'check' }))]; }
     else { const op = h('input', { type: 'range', min: 10, max: 100, step: 5, value: Math.round(o.op * 100), id: 'under-op', oninput: e => canvas.setImage({ ...get(), op: e.target.value / 100, url }), onchange: e => set(q => ({ ...q, op: e.target.value / 100 })) }); op.dataset.k = 'op';
       const show = field('그림 보이기', { type: 'checkbox', value: o.show, onchange: v => set(q => ({ ...q, show: v })) }); show.input.dataset.k = 'show';
-      kids = [!o.scaled && note('warn', '축척을 아직 안 맞췄어. 이대로 그리면 땅 크기가 틀려.'), h('div.row', b('cal', '축척 맞추기', calibrate, { icon: 'ruler', kind: o.scaled ? '' : 'primary' }), b('trace', '모서리 따라 그리기', () => mode('trace'), { icon: 'edit', kind: o.scaled ? 'primary' : '', disabled: !o.scaled }), b('move', '그림 옮기기', () => mode('move'))),
-        h('div.row.look', show, o.show && h('label', { htmlFor: 'under-op' }, '진하기'), o.show && op, b('up', '바꾸기', () => file.click(), { kind: 'ghost' }), b('del', '지우기', wipe, { kind: 'ghost' })),
-        h('p.mute', '그림은 이 기기에만 저장돼. 지적도 캡처는 참고용이고, 진짜 경계는 측량 말뚝이야.')]; }
+      kids = [!o.scaled && note('warn', '축척을 아직 안 맞췄어. 이대로 그리면 땅 크기가 틀려.'), h('div.row', o.scaled ? b('trace', '모서리 따라 그리기', () => mode('trace'), { icon: 'edit' }) : b('cal', '축척 맞추기', calibrate, { icon: 'ruler' }),
+          menu([b('move', '그림 옮기기', () => mode('move'), { icon: 'site' }), o.scaled && b('cal', '축척 다시 맞추기', calibrate, { icon: 'ruler' }), b('up', '다른 그림으로 바꾸기', () => file.click(), { icon: 'folder' }), b('del', '그림 지우기', wipe, { icon: 'trash', kind: 'danger' })])),
+        h('div.look', show, o.show && h('div.sl2', h('label', { htmlFor: 'under-op' }, '진하기'), op)), h('p.mute', '그림은 이 기기에만 저장돼. 진짜 경계는 측량 말뚝이야.')]; }
     el.replaceChildren(...kids.filter(Boolean), file); if (act) (el.querySelector(`[data-k="${act}"]:not(:disabled)`) || el.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
   }
   /** 저장된 값을 그림에 반영. 그림 파일은 id가 바뀔 때만 읽는다 */
@@ -75,5 +75,5 @@ export function createUnderlay({ store, canvas }) {
       if (o.id) photos.fullUrl(o.id).then(u => { if (dead || loaded !== o.id) return; url = u; gone = !u; sync(); }); }
     canvas.setImage(url && o.show ? { ...o, url } : null); render();
   }
-  return { el, sync, moved: o => set(q => ({ ...q, ...o })), traced: (_, close) => close ? finish() : render(), destroy: () => { dead = true; } };
+  return { el, sync, pick: () => file.click(), moved: o => set(q => ({ ...q, ...o })), traced: (_, close) => close ? finish() : render(), destroy: () => { dead = true; } };
 }
